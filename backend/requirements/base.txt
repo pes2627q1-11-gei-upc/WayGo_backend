@@ -1,0 +1,13 @@
+Django>=5.0
+djangorestframework
+drf-spectacular
+djangorestframework-simplejwt
+django-environ
+psycopg[binary]
+celery[redis]
+django-celery-beat
+redis
+boto3
+google-auth
+requests
+gunicorn

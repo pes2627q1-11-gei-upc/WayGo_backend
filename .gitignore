@@ -1,0 +1,27 @@
+# Secretos
+.env
+*.pem
+firebase-*.json
+
+# Python / Django
+__pycache__/
+*.pyc
+.venv/
+venv/
+staticfiles/
+db.sqlite3
+.pytest_cache/
+.ruff_cache/
+
+# Flutter
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins*
+mobile/.packages
+mobile/android/local.properties
+mobile/ios/Pods/
+
+# IDE / SO
+.idea/
+.vscode/
+.DS_Store
