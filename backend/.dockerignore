@@ -1,0 +1,25 @@
+# Secretos
+.env
+*.pem
+firebase-*.json
+
+# Python / Django
+__pycache__/
+*.pyc
+.venv/
+venv/
+db.sqlite3
+.pytest_cache/
+.ruff_cache/
+
+# Git i IDE
+.git
+.gitignore
+.idea/
+.vscode/
+.DS_Store
+
+# Docker (no cal dins la imatge)
+Dockerfile
+.dockerignore
+docker-compose*.yml
