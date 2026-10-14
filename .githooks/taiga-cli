@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+import os
+import sys
+import json
+import argparse
+import urllib.request
+from urllib.error import URLError, HTTPError
+
+# --- Simple .env loader ---
+def load_env():
+    # Look for .env in the current working directory (project root)
+    env_path = os.path.join(os.getcwd(), '.env')
+    if os.path.exists(env_path):
+        with open(env_path, 'r') as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    key, val = line.split('=', 1)
+                    os.environ.setdefault(key.strip(), val.strip(' "\''))
+
+load_env()
+
+# --- Configuration ---
+TAIGA_API_URL = os.environ.get('TAIGA_API_URL', 'https://api.taiga.io/api/v1')
+TAIGA_PROJECT_SLUG = os.environ.get('TAIGA_PROJECT_SLUG')
+TAIGA_USERNAME = os.environ.get('TAIGA_USERNAME')
+TAIGA_PASSWORD = os.environ.get('TAIGA_PASSWORD')
+
+_session_token = None
+
+def get_auth_token():
+    global _session_token
+    if _session_token:
+        return _session_token
+        
+    if not TAIGA_USERNAME or not TAIGA_PASSWORD:
+        print("❌ TAIGA_USERNAME and TAIGA_PASSWORD must be set in your .env file.")
+        sys.exit(1)
+        
+    payload = {"username": TAIGA_USERNAME, "password": TAIGA_PASSWORD, "type": "normal"}
+    req = urllib.request.Request(f"{TAIGA_API_URL}/auth", method='POST', headers={'Content-Type': 'application/json'})
+    req.data = json.dumps(payload).encode('utf-8')
+    
+    try:
+        with urllib.request.urlopen(req) as response:
+            data = json.loads(response.read().decode())
+            _session_token = data.get('auth_token')
+            return _session_token
+    except HTTPError as e:
+        print(f"❌ Login failed ({e.code}): {e.read().decode('utf-8')}")
+        sys.exit(1)
+    except URLError as e:
+        print(f"❌ Network Error: {e.reason}")
+        sys.exit(1)
+
+def make_request(url, method='GET', data=None):
+    headers = {
+        'Content-Type': 'application/json',
+        'Authorization': f'Bearer {get_auth_token()}',
+        'X-Disable-Pagination': 'true'
+    }
+    req = urllib.request.Request(url, method=method, headers=headers)
+    if data:
+        req.data = json.dumps(data).encode('utf-8')
+    try:
+        with urllib.request.urlopen(req) as response:
+            return json.loads(response.read().decode())
+    except HTTPError as e:
+        print(f"API Error ({e.code}): {e.read().decode('utf-8')}")
+        sys.exit(1)
+    except URLError as e:
+        print(f"Network Error: {e.reason}")
+        sys.exit(1)
+
+def get_project():
+    if not TAIGA_PROJECT_SLUG:
+        print("❌ TAIGA_PROJECT_SLUG must be set in your .env file.")
+        sys.exit(1)
+    return make_request(f"{TAIGA_API_URL}/projects/by_slug?slug={TAIGA_PROJECT_SLUG}")
+
+def cmd_tasks(args):
+    project = get_project()
+    milestones = make_request(f"{TAIGA_API_URL}/milestones?project={project['id']}")
+    sprint = next((m for m in milestones if not m['closed']), None)
+    
+    if not sprint:
+        print("No active sprint found.")
+        return
+
+    print(f"\n🚀 Active Sprint: {sprint['name']}")
+    print("-" * 50)
+    
+    tasks = make_request(f"{TAIGA_API_URL}/tasks?milestone={sprint['id']}")
+    tasks.sort(key=lambda x: x.get('status_extra_info', {}).get('name', ''))
+
+    for task in tasks:
+        ref = task['ref']
+        name = task['subject']
+        status = task['status_extra_info']['name']
+        print(f"TG-{ref:<5} | [{status:^12}] | {name}")
+    print("-" * 50 + "\n")
+
+def cmd_update(args):
+    # Strip out "TG-" if the user types it
+    task_ref = args.task_id.replace('TG-', '')
+    project = get_project()
+    
+    # Use the dedicated by_ref endpoint which guarantees an exact match
+    try:
+        task = make_request(f"{TAIGA_API_URL}/tasks/by_ref?project={project['id']}&ref={task_ref}")
+    except SystemExit:
+        print(f"❌ Task {args.task_id} not found in this project.")
+        return
+        
+    if not task:
+        print(f"❌ Task {args.task_id} not found.")
+        return
+        
+    statuses = make_request(f"{TAIGA_API_URL}/task-statuses?project={project['id']}")
+    target_status = next((s for s in statuses if s['slug'] == args.status_slug), None)
+    
+    if not target_status:
+        available = ", ".join([s['slug'] for s in statuses])
+        print(f"❌ Status '{args.status_slug}' not found. Available statuses: {available}")
+        return
+        
+    payload = {'status': target_status['id'], 'version': task['version']}
+    make_request(f"{TAIGA_API_URL}/tasks/{task['id']}", method='PATCH', data=payload)
+    print(f"✅ Successfully updated {args.task_id} to '{args.status_slug}'")
+
+def main():
+    parser = argparse.ArgumentParser(description="Taiga Terminal CLI")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    subparsers.add_parser('tasks', help="List all tasks in the active sprint")
+    
+    update_parser = subparsers.add_parser('update', help="Update a task's status")
+    update_parser.add_argument('task_id', help="Task ID (e.g., 123 or TG-123)")
+    update_parser.add_argument('status_slug', help="New status slug (e.g., in-progress)")
+
+    args = parser.parse_args()
+
+    if args.command == 'tasks':
+        cmd_tasks(args)
+    elif args.command == 'update':
+        cmd_update(args)
+
+if __name__ == '__main__':
+    main()
