@@ -26,10 +26,13 @@ class UserManager(BaseUserManager) :
 
 
 class User(AbstractUser):
-    username = None
+    username = models.CharField(max_length=50, unique=True)
+    first_name = None
+    last_name = None
+    name = models.CharField(max_length=50)
     email = models.EmailField(unique=True)
     USERNAME_FIELD = 'email'
-    REQUIRED_FIELDS = []
+    REQUIRED_FIELDS = ['username', 'name']
     objects = UserManager()
 
 
