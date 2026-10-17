@@ -2,8 +2,9 @@ from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
+
 # Create your models here.
-class UserManager(BaseUserManager) :
+class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
         if not email:
             raise ValueError("An email address is required")
@@ -24,13 +25,12 @@ class UserManager(BaseUserManager) :
         return self.create_user(email, password, **extra_fields)
 
 
-
 class User(AbstractUser):
-    username = None
+    username = models.CharField(max_length=50, unique=True)
+    first_name = None
+    last_name = None
+    name = models.CharField(max_length=50)
     email = models.EmailField(unique=True)
-    USERNAME_FIELD = 'email'
-    REQUIRED_FIELDS = []
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = ["username", "name"]
     objects = UserManager()
-
-
-
