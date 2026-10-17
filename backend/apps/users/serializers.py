@@ -1,13 +1,16 @@
-from django.contrib.auth.password_validation import validate_password as django_validate_password
+from django.contrib.auth.password_validation import (
+    validate_password as django_validate_password,
+)
 from django.core.exceptions import ValidationError as DjangoValidationError
-from .models import User
 from rest_framework import serializers
 
-class RegisterSerializer(serializers.ModelSerializer):
+from .models import User
 
+
+class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ("email","username", "name", "password")
+        fields = ("email", "username", "name", "password")
         extra_kwargs = {
             "password": {"write_only": True},
             "email": {"validators": []},

@@ -4,30 +4,29 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('users', '0001_initial'),
+        ("users", "0001_initial"),
     ]
 
     operations = [
         migrations.RemoveField(
-            model_name='user',
-            name='first_name',
+            model_name="user",
+            name="first_name",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='last_name',
+            model_name="user",
+            name="last_name",
         ),
         migrations.AddField(
-            model_name='user',
-            name='name',
-            field=models.CharField(default='Admin', max_length=50),
+            model_name="user",
+            name="name",
+            field=models.CharField(default="Admin", max_length=50),
             preserve_default=False,
         ),
         migrations.AddField(
-            model_name='user',
-            name='username',
-            field=models.CharField(default='admin', max_length=50, unique=True),
+            model_name="user",
+            name="username",
+            field=models.CharField(default="admin", max_length=50, unique=True),
             preserve_default=False,
         ),
     ]
