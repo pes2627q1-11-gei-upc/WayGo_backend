@@ -3,6 +3,12 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 
 
+class Language(models.TextChoices):
+    SPANISH = "es", "Español"
+    CATALAN = "ca", "Català"
+    ENGLISH = "en", "English"
+
+
 # Create your models here.
 class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
@@ -31,6 +37,11 @@ class User(AbstractUser):
     last_name = None
     name = models.CharField(max_length=50)
     email = models.EmailField(unique=True)
+    language = models.CharField(
+        max_length=2,
+        choices=Language.choices,
+        default=Language.CATALAN,
+    )
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username", "name"]
     objects = UserManager()
