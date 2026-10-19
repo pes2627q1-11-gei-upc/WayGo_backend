@@ -12,6 +12,7 @@ staticfiles/
 db.sqlite3
 .pytest_cache/
 .ruff_cache/
+backend/media/
 
 # Flutter
 mobile/.dart_tool/
