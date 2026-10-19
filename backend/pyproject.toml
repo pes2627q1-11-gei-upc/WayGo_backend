@@ -1,0 +1,34 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+exclude = [
+    ".git",
+    "__pycache__",
+    "*/migrations/*",
+    "media",
+    "staticfiles",
+    ".pytest_cache",
+    ".ruff_cache",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",  # pycodestyle errores
+    "W",  # pycodestyle advertencias
+    "F",  # pyflakes
+    "I",  # isort (importaciones)
+    "B",  # flake8-bugbear
+    "C4", # flake8-comprehensions
+]
+ignore = [
+    "E501", # Ignora la longitud máxima de línea (permite comentarios/rutas largas en settings)
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Permite importaciones con '*' y variables sin definir en los archivos de configuración de Django
+"config/settings/*" = ["F403", "F405"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
