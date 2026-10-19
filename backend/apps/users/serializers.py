@@ -32,7 +32,9 @@ class RegisterSerializer(serializers.ModelSerializer):
         try:
             django_validate_password(value)
         except DjangoValidationError as e:
-            raise serializers.ValidationError(e.messages, code="password_invalid")
+            raise serializers.ValidationError(
+                e.messages, code="password_invalid"
+            ) from e
         return value
 
     def create(self, validated_data):

@@ -1,30 +1,33 @@
 [tool.ruff]
-# Alineado con la versión de Python 3.12 de tu Dockerfile
 target-version = "py312"
 line-length = 88
 
-# Archivos y carpetas dentro de 'backend/' que Ruff debe ignorar completamente
 exclude = [
     ".git",
     "__pycache__",
-    "*/migrations/*",  # Ignora las migraciones generadas por Django dentro de la carpeta 'apps/'
-    "media",           # Ignora la carpeta de archivos subidos por usuarios
-    "staticfiles",     # Ignora los archivos estáticos en producción
+    "*/migrations/*",
+    "media",
+    "staticfiles",
     ".pytest_cache",
     ".ruff_cache",
 ]
 
 [tool.ruff.lint]
-# Reglas de análisis estático
 select = [
-    "E",  # pycodestyle (errores de formato)
-    "W",  # pycodestyle (advertencias)
-    "F",  # pyflakes (errores de sintaxis/variables no usadas)
-    "I",  # isort (ordena las importaciones automáticamente, muy útil en Django)
-    "B",  # flake8-bugbear (detecta posibles bugs)
-    "C4", # flake8-comprehensions (mejora el rendimiento en listas/diccionarios)
+    "E",  # pycodestyle errores
+    "W",  # pycodestyle advertencias
+    "F",  # pyflakes
+    "I",  # isort (importaciones)
+    "B",  # flake8-bugbear
+    "C4", # flake8-comprehensions
 ]
-ignore = []
+ignore = [
+    "E501", # Ignora la longitud máxima de línea (permite comentarios/rutas largas en settings)
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Permite importaciones con '*' y variables sin definir en los archivos de configuración de Django
+"config/settings/*" = ["F403", "F405"]
 
 [tool.ruff.format]
 quote-style = "double"
