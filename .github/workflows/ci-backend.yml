@@ -68,7 +68,8 @@ jobs:
 
       - name: Ejecutar pruebas con Pytest
         env:
-          # Inyectamos variables de entorno para conectar con los servicios de arriba
+          # Variable requerida por tus settings de Django (usa 'postgis://' para la BD geoespacial)
+          DATABASE_URL: postgis://waygo_test:password_test@localhost:5432/waygo_db_test
           DB_HOST: localhost
           DB_PORT: 5432
           DB_USER: waygo_test
