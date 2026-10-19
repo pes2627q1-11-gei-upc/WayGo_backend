@@ -1,0 +1,48 @@
+name: CD Backend WayGo (Producción)
+
+on:
+  push:
+    branches:
+      - main  # Solo se activa cuando se hace merge a main
+
+jobs:
+  deploy:
+    name: Despliegue en Servidor
+    runs-on: ubuntu-latest
+    
+    # ==========================================
+    # SWITCH DE ACTIVACIÓN
+    # Cambia 'false' a 'true' (o elimina la línea) para activar el CD
+    # ==========================================
+    if: false 
+
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Desplegar mediante SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          # Las credenciales reales se configurarán en GitHub Secrets
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            # 1. Ir a la carpeta del proyecto en el servidor
+            cd /ruta/en/tu/servidor/waygo_app/backend
+            
+            # 2. Obtener los últimos cambios
+            git pull origin main
+            
+            # 3. Reconstruir los contenedores con el código nuevo y levantarlos
+            # (Se asume que en producción usas un docker-compose.prod.yml)
+            docker compose -f docker-compose.prod.yml up -d --build
+            
+            # 4. Aplicar cualquier nueva migración a PostGIS
+            docker compose -f docker-compose.prod.yml exec -T backend python manage.py migrate
+            
+            # 5. Recolectar archivos estáticos para la API/Admin de Django
+            docker compose -f docker-compose.prod.yml exec -T backend python manage.py collectstatic --noinput
+            
+            # 6. Reiniciar los workers de Celery para que cojan el nuevo código
+            docker compose -f docker-compose.prod.yml restart celery
