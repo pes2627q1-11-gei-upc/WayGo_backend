@@ -98,3 +98,7 @@ To guarantee project stability, the GitHub repository enforces the following res
 * **Require status checks to pass:** The PR cannot be merged if the `test-and-lint` GitHub Actions job fails (i.e., if Ruff detects formatting issues or any Pytest test fails).
 
 * **Block force pushes & Restrict deletions:** Protects the commit history from accidental deletions or overwrites.
+
+## 4. Continuous Deployment (Future)
+
+When ready to start CD, delete *`if: false`* from *cd-backend.yml*. Also complete *SERVER_HOST*, *SERVER_USER* and *SERVER_SSH_KEY* in GitHub Secrets with the final values.
