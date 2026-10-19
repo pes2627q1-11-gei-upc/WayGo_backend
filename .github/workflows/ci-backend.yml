@@ -4,12 +4,10 @@ name: CI Backend WayGo
 on:
   push:
     branches: [ "main", "develop" ]
-    paths:
-      - 'backend/**'
+
   pull_request:
     branches: [ "main", "develop" ]
-    paths:
-      - 'backend/**'
+
 
 jobs:
   test-and-lint:
