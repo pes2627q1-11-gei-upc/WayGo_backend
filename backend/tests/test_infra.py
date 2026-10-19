@@ -13,7 +13,11 @@ def test_pytest_basico():
 # 2. Comprobar la conexión a la base de datos (PostgreSQL/PostGIS)
 @pytest.mark.django_db
 def test_conexion_base_datos():
-    User.objects.create_user(username="testuser", password="testpassword")
+    User.objects.create_user(
+        username="testuser",
+        email="test@waygo.com",
+        password="testpassword"
+    )
     assert User.objects.filter(username="testuser").exists()
 
 
