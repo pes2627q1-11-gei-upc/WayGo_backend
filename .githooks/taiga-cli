@@ -88,17 +88,63 @@ def cmd_tasks(args):
         return
 
     print(f"\n🚀 Active Sprint: {sprint['name']}")
-    print("-" * 50)
+    print("-" * 75)
     
     tasks = make_request(f"{TAIGA_API_URL}/tasks?milestone={sprint['id']}")
-    tasks.sort(key=lambda x: x.get('status_extra_info', {}).get('name', ''))
+
+    filters = "".join(args.filters).lower() if getattr(args, 'filters', None) else ""
+    filter_mine = 'm' in filters
+    filter_unassigned = 'u' in filters
+
+    if filter_mine:
+        me = make_request(f"{TAIGA_API_URL}/users/me")
+        my_user_id = me['id']
+
+    if filter_mine or filter_unassigned:
+        filtered_tasks = []
+        for t in tasks:
+            is_unassigned = t.get('assigned_to') is None
+            is_mine = filter_mine and t.get('assigned_to') == my_user_id
+            
+            if (filter_unassigned and is_unassigned) or is_mine:
+                filtered_tasks.append(t)
+        
+        tasks = filtered_tasks
+
+    if not tasks:
+        print("No tasks found matching your criteria.")
+        print("-" * 75 + "\n")
+        return
+
+    # Priority lookup map (handles both slug and display name variations)
+    status_priority = {
+        'new': 1,
+        'in-progress': 2,
+        'in progress': 2,
+        'ready-for-test': 3,
+        'ready for test': 3,
+        'closed': 4
+    }
+
+    def get_sort_key(task):
+        status_name = task.get('status_extra_info', {}).get('name', '').lower()
+        # Returns priority index (1 to 4); unrecognized statuses default to 999 (bottom)
+        return status_priority.get(status_name, 999)
+
+    tasks.sort(key=get_sort_key)
 
     for task in tasks:
         ref = task['ref']
         name = task['subject']
         status = task['status_extra_info']['name']
-        print(f"TG-{ref:<5} | [{status:^12}] | {name}")
-    print("-" * 50 + "\n")
+        
+        # Safely extract the assigned username, defaulting to 'Unassigned' if None
+        assignee_info = task.get('assigned_to_extra_info')
+        assignee = assignee_info.get('username') if assignee_info else 'Unassigned'
+        
+        # Added a 15-character column for the assignee
+        print(f"TG-{ref:<5} | [{status:^16}] | @{assignee:<18} | {name}")
+    print("-" * 75 + "\n")
 
 def cmd_update(args):
     # Strip out "TG-" if the user types it
@@ -125,18 +171,62 @@ def cmd_update(args):
         return
         
     payload = {'status': target_status['id'], 'version': task['version']}
+
+    # --- ADDED: Auto-assign if currently unassigned ---
+    auto_assigned = False
+    if task.get('assigned_to') is None:
+        me = make_request(f"{TAIGA_API_URL}/users/me")
+        payload['assigned_to'] = me['id']
+        auto_assigned = True
+        assigned_user = me['username']
+
     make_request(f"{TAIGA_API_URL}/tasks/{task['id']}", method='PATCH', data=payload)
-    print(f"✅ Successfully updated {args.task_id} to '{args.status_slug}'")
+    
+    # --- CHANGED: Updated confirmation message ---
+    msg = f"✅ Successfully updated {args.task_id} to '{args.status_slug}'"
+    if auto_assigned:
+        msg += f" and assigned to @{assigned_user}"
+    print(msg)
+
+def cmd_assign(args):
+    # Strip out "TG-" if the user types it
+    task_ref = args.task_id.replace('TG-', '')
+    project = get_project()
+    
+    # 1. Get the current user's info to find their internal ID
+    me = make_request(f"{TAIGA_API_URL}/users/me")
+    my_user_id = me['id']
+    my_username = me['username']
+
+    # 2. Find the task to get its internal ID and current version
+    try:
+        task = make_request(f"{TAIGA_API_URL}/tasks/by_ref?project={project['id']}&ref={task_ref}")
+    except SystemExit:
+        print(f"❌ Task {args.task_id} not found in this project.")
+        return
+        
+    if not task:
+        print(f"❌ Task {args.task_id} not found.")
+        return
+        
+    # 3. Patch the task with the new assignee
+    payload = {'assigned_to': my_user_id, 'version': task['version']}
+    make_request(f"{TAIGA_API_URL}/tasks/{task['id']}", method='PATCH', data=payload)
+    print(f"✅ Successfully assigned {args.task_id} to yourself ({my_username})")
 
 def main():
     parser = argparse.ArgumentParser(description="Taiga Terminal CLI")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    subparsers.add_parser('tasks', help="List all tasks in the active sprint")
+    tasks_parser = subparsers.add_parser('tasks', help="List all tasks in the active sprint")
+    tasks_parser.add_argument('filters', nargs='*', help="Filters: 'm' (mine), 'u' (unassigned)")
     
     update_parser = subparsers.add_parser('update', help="Update a task's status")
     update_parser.add_argument('task_id', help="Task ID (e.g., 123 or TG-123)")
     update_parser.add_argument('status_slug', help="New status slug (e.g., in-progress)")
+
+    assign_parser = subparsers.add_parser('assign', help="Assign a task to yourself")
+    assign_parser.add_argument('task_id', help="Task ID (e.g., 123 or TG-123)")
 
     args = parser.parse_args()
 
@@ -144,6 +234,8 @@ def main():
         cmd_tasks(args)
     elif args.command == 'update':
         cmd_update(args)
+    elif args.command == 'assign':
+        cmd_assign(args)
 
 if __name__ == '__main__':
     main()
