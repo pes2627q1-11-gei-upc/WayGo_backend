@@ -8,37 +8,67 @@ Before opening a Pull Request, developers must validate their code locally. Belo
 
 ### Environment Management
 
-* **Start all services:**
-  `docker compose up -d --build`
-
-* **Stop services:**
-  `docker compose down`
-
-* **View backend logs:**
-  `docker compose logs -f backend`
+**Start all services:**
+```bash
+docker compose up -d --build
+```
+**Stop services:**
+```bash
+docker compose down
+```
+**View backend logs:**
+```bash
+docker compose logs -f backend
+```
 
 ### Code Quality (Ruff)
 
 Ruff is the tool responsible for ensuring Python code is well-formatted and free of common syntax errors.
 
-* **Format code automatically:**
-  `docker compose exec backend ruff format .`
-  *(Applies double quotes, spacing, and standard line length).*
+**Format code automatically:**
+```bash
+docker compose exec backend ruff format .
+```
+*(Applies double quotes, spacing, and standard line length).*
 
-* **Analyze code (Linting) and apply safe fixes:**
-  `docker compose exec backend ruff check . --fix`
-  *(Sorts imports, detects unused variables, etc).*
+**Analyze code (Linting) and apply safe fixes:**
+```bash
+docker compose exec backend ruff check . --fix
+```
+*(Sorts imports, detects unused variables, etc).*
+
+**(With Venv)**
+
+**Install ruff:**
+```bash
+.venv\Scripts\python.exe -m pip install ruff
+```
+*(Applies double quotes, spacing, and standard line length).*
+
+**Format code automatically:**
+```bash
+.venv\Scripts\ruff.exe format .
+```
+*(Applies double quotes, spacing, and standard line length).*
+
+**Analyze code (Linting) and apply safe fixes:**
+```bash
+.\.venv\Scripts\ruff.exe check . --fix
+```
+*(Sorts imports, detects unused variables, etc).*  
 
 ### Unit and Integration Tests (Pytest)
 
 Pytest is in charge of running the test suite on an ephemeral database.
 
-* **Run all tests:**
-  `docker compose exec backend pytest`
-
-* **Run tests for a specific file:**
-  `docker compose exec backend pytest tests/test_infra.py`
-
+**Run all tests:**
+```bash
+docker compose exec backend pytest
+```
+**Run tests for a specific file:**
+```bash
+docker compose exec backend pytest tests/test_infra.py
+```
 ## 2. GitHub Actions Pipeline
 
 The automated flow is triggered under the following conditions:
