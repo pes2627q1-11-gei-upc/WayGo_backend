@@ -71,7 +71,10 @@ class UserProfileSerializer(serializers.ModelSerializer):
             unknown_fields = set(data) - self.EDITABLE_FIELDS
             if unknown_fields:
                 raise serializers.ValidationError(
-                    dict.fromkeys(sorted(unknown_fields), "Aquest camp no es pot modificar des del perfil.")
+                    dict.fromkeys(
+                        sorted(unknown_fields),
+                        "Aquest camp no es pot modificar des del perfil.",
+                    )
                 )
         return super().to_internal_value(data)
 
