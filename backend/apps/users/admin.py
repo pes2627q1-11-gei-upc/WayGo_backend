@@ -47,7 +47,7 @@ class UserAdmin(DjangoUserAdmin):
     search_fields = ("email",)
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("Personal info", {"fields": ("username", "name")}),
+        ("Personal info", {"fields": ("username", "name", "profile_photo")}),
         (
             "Permissions",
             {

@@ -31,6 +31,7 @@ class User(AbstractUser):
     last_name = None
     name = models.CharField(max_length=50)
     email = models.EmailField(unique=True)
+    profile_photo = models.ImageField(upload_to="profile_photos/", blank=True)
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username", "name"]
     objects = UserManager()
