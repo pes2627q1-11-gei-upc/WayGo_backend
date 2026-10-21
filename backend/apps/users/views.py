@@ -46,6 +46,8 @@ class CurrentUserView(APIView):
             {
                 "id": request.user.pk,
                 "is_guest": getattr(request.user, "is_guest", False),
-                "login_method": getattr(request.user, "login_method", LoginMethod.PASSWORD),
+                "login_method": getattr(
+                    request.user, "login_method", LoginMethod.PASSWORD
+                ),
             }
         )
