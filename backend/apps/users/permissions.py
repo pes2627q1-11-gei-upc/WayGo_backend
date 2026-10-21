@@ -2,7 +2,7 @@ from rest_framework.permissions import BasePermission
 
 
 class IsRegisteredUser(BasePermission):
-    """Allow authenticated registered users, but deny guest identities."""
+    """Allow authenticated, non-guest users to perform restricted actions."""
 
     message = "A registered account is required for this action."
 

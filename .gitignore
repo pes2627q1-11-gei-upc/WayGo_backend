@@ -25,3 +25,4 @@ mobile/ios/Pods/
 .idea/
 .vscode/
 .DS_Store
+.githooks/

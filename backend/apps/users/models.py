@@ -9,6 +9,12 @@ class Language(models.TextChoices):
     ENGLISH = "en", "English"
 
 
+class LoginMethod(models.TextChoices):
+    PASSWORD = "password", "Email and password"
+    GOOGLE = "google", "Google"
+    GUEST = "guest", "Guest session"
+
+
 # Create your models here.
 class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
