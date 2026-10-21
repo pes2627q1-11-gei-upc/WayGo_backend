@@ -35,6 +35,15 @@ View all tasks in your current active sprint directly in the terminal.
 # Mac/Linux
 ./taiga tasks
 ```
+View all tasks assigned to you or left unassigned.
+```bash
+# Assigned to you
+.\taiga tasks m
+
+# Left Unasigned
+.\taiga tasks u
+```
+
 ### Function 3: Manual Task Update
 Change a task's status from the terminal without making a code commit.
 ```bash
@@ -43,4 +52,15 @@ Change a task's status from the terminal without making a code commit.
 
 # Mac/Linux
 ./taiga update 145 closed
+```
+When updating a task unassigned, it is automatically assigned to the user.
+
+### Function 4: Manual Task Assign
+Change a task's assignment from terminal.
+```bash
+# Windows
+.\taiga assign 145
+
+# Mac/Linux
+./taiga assign 145
 ```
