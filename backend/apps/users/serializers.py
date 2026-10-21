@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from django.contrib.auth.password_validation import (
     validate_password as django_validate_password,
 )
@@ -42,11 +44,56 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    EDITABLE_FIELDS = {
+        "username",
+        "name",
+        "language",
+        "email",
+    }
+
     language_display = serializers.CharField(
         source="get_language_display", read_only=True
     )
 
     class Meta:
         model = User
-        fields = ("email", "name", "username", "language", "language_display")
-        read_only_fields = fields
+        fields = (
+            "email",
+            "name",
+            "username",
+            "language",
+            "language_display",
+        )
+        read_only_fields = ("language_display",)
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            unknown_fields = set(data) - self.EDITABLE_FIELDS
+            if unknown_fields:
+                raise serializers.ValidationError(
+                    dict.fromkeys(sorted(unknown_fields), "Aquest camp no es pot modificar des del perfil.")
+                )
+        return super().to_internal_value(data)
+
+    def validate_email(self, value):
+        email = value.lower()
+        users = User.objects.filter(email__iexact=email)
+        if self.instance:
+            users = users.exclude(pk=self.instance.pk)
+        if users.exists():
+            raise serializers.ValidationError("Ja existeix un usuari amb aquest email.")
+        return email
+
+    def validate_username(self, value):
+        username = value.strip()
+        users = User.objects.filter(username__iexact=username)
+        if self.instance:
+            users = users.exclude(pk=self.instance.pk)
+        if users.exists():
+            raise serializers.ValidationError(
+                "Ja existeix un usuari amb aquest username."
+            )
+        return username
+
+    def validate_name(self, value):
+        return value.strip()

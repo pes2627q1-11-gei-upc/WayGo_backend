@@ -16,8 +16,8 @@ class RegisterView(generics.CreateAPIView):
     authentication_classes = []
 
 
-class UserProfileView(generics.RetrieveAPIView):
-    """Return the profile belonging to the authenticated registered user."""
+class UserProfileView(generics.RetrieveUpdateAPIView):
+    """Retrieve or update the authenticated registered user's own profile."""
 
     serializer_class = UserProfileSerializer
     permission_classes = [IsRegisteredUser]
