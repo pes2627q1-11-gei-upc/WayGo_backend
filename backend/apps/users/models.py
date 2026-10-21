@@ -3,6 +3,12 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 
 
+class LoginMethod(models.TextChoices):
+    PASSWORD = "password", "Email and password"
+    GOOGLE = "google", "Google"
+    GUEST = "guest", "Guest session"
+
+
 # Create your models here.
 class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
