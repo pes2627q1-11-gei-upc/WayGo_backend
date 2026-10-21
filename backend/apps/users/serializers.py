@@ -42,7 +42,9 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
-    language_display = serializers.CharField(source="get_language_display", read_only=True)
+    language_display = serializers.CharField(
+        source="get_language_display", read_only=True
+    )
 
     class Meta:
         model = User

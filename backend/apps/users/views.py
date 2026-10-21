@@ -4,9 +4,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken
 
+from apps.users.models import LoginMethod
 from apps.users.permissions import IsRegisteredUser
 from apps.users.serializers import RegisterSerializer, UserProfileSerializer
-from apps.users.models import LoginMethod
 
 
 # Create your views here.
