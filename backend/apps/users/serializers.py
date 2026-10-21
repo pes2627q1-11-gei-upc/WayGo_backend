@@ -39,3 +39,14 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         return User.objects.create_user(**validated_data)
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+    language_display = serializers.CharField(
+        source="get_language_display", read_only=True
+    )
+
+    class Meta:
+        model = User
+        fields = ("email", "name", "username", "language", "language_display")
+        read_only_fields = fields
