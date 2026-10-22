@@ -1,3 +1,8 @@
+from drf_spectacular.utils import (
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -6,16 +11,80 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.users.models import LoginMethod
 from apps.users.permissions import IsRegisteredUser
-from apps.users.serializers import RegisterSerializer, UserProfileSerializer
+from apps.users.serializers import (
+    CurrentUserSerializer,
+    GuestSessionResponseSerializer,
+    RegisterSerializer,
+    UserProfileSerializer,
+)
 
 
 # Create your views here.
+@extend_schema_view(
+    post=extend_schema(
+        tags=["Authentication"],
+        summary="Register a user account",
+        responses={
+            201: RegisterSerializer,
+            400: OpenApiResponse(
+                description="The submitted registration data is invalid."
+            ),
+        },
+    )
+)
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
     authentication_classes = []
 
 
+@extend_schema_view(
+    get=extend_schema(
+        tags=["User profile"],
+        summary="Get the authenticated user's profile",
+        responses={
+            200: UserProfileSerializer,
+            401: OpenApiResponse(
+                description="Authentication credentials are missing or invalid."
+            ),
+            403: OpenApiResponse(description="Guest sessions cannot access a profile."),
+        },
+    ),
+    put=extend_schema(
+        tags=["User profile"],
+        summary="Replace the authenticated user's profile",
+        description=(
+            "Replaces the editable profile data. Change the password through the "
+            "separate password flow."
+        ),
+        request=UserProfileSerializer,
+        responses={
+            200: UserProfileSerializer,
+            400: OpenApiResponse(description="The submitted profile data is invalid."),
+            401: OpenApiResponse(
+                description="Authentication credentials are missing or invalid."
+            ),
+            403: OpenApiResponse(description="Guest sessions cannot edit a profile."),
+        },
+    ),
+    patch=extend_schema(
+        tags=["User profile"],
+        summary="Partially update the authenticated user's profile",
+        description=(
+            "Accepts any subset of email, username, name, and language. "
+            "Password and other fields cannot be changed here."
+        ),
+        request=UserProfileSerializer(partial=True),
+        responses={
+            200: UserProfileSerializer,
+            400: OpenApiResponse(description="The submitted profile data is invalid."),
+            401: OpenApiResponse(
+                description="Authentication credentials are missing or invalid."
+            ),
+            403: OpenApiResponse(description="Guest sessions cannot edit a profile."),
+        },
+    ),
+)
 class UserProfileView(generics.RetrieveUpdateAPIView):
     """Retrieve or update the authenticated registered user's own profile."""
 
@@ -32,6 +101,13 @@ class GuestSessionView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Start a guest session",
+        description="Returns a short-lived access token. No user account is created.",
+        request=None,
+        responses={201: GuestSessionResponseSerializer},
+    )
     def post(self, request):
         token = AccessToken()
         session_id = str(token["jti"])
@@ -52,6 +128,16 @@ class GuestSessionView(APIView):
 
 
 class CurrentUserView(APIView):
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Get the current authenticated identity",
+        responses={
+            200: CurrentUserSerializer,
+            401: OpenApiResponse(
+                description="Authentication credentials are missing or invalid."
+            ),
+        },
+    )
     def get(self, request):
         return Response(
             {

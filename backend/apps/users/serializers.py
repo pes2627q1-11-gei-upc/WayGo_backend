@@ -6,7 +6,7 @@ from django.contrib.auth.password_validation import (
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import User
+from .models import LoginMethod, User
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -100,3 +100,20 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     def validate_name(self, value):
         return value.strip()
+
+
+class GuestSessionUserSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    is_guest = serializers.BooleanField()
+    login_method = serializers.ChoiceField(choices=LoginMethod.choices)
+
+
+class GuestSessionResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    user = GuestSessionUserSerializer()
+
+
+class CurrentUserSerializer(serializers.Serializer):
+    id = serializers.JSONField()
+    is_guest = serializers.BooleanField()
+    login_method = serializers.ChoiceField(choices=LoginMethod.choices)
