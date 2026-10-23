@@ -22,9 +22,7 @@ class LoginSerializer(serializers.Serializer):
             email = identifier.lower()
         else:
             user = (
-                User.objects.filter(username__iexact=identifier)
-                .only("email")
-                .first()
+                User.objects.filter(username__iexact=identifier).only("email").first()
             )
             email = user.email if user else identifier
 
