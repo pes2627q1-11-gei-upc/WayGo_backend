@@ -1,12 +1,42 @@
 from collections.abc import Mapping
 
+from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import (
     validate_password as django_validate_password,
 )
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
 
 from .models import LoginMethod, User
+
+
+class LoginSerializer(serializers.Serializer):
+    identifier = serializers.CharField(max_length=254)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        identifier = attrs["identifier"].strip()
+        if "@" in identifier:
+            email = identifier.lower()
+        else:
+            user = (
+                User.objects.filter(username__iexact=identifier)
+                .only("email")
+                .first()
+            )
+            email = user.email if user else identifier
+
+        user = authenticate(
+            request=request,
+            email=email,
+            password=attrs["password"],
+        )
+        if user is None:
+            raise AuthenticationFailed("Email o contraseña incorrectos.")
+        attrs["user"] = user
+        return attrs
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -117,3 +147,9 @@ class CurrentUserSerializer(serializers.Serializer):
     id = serializers.JSONField()
     is_guest = serializers.BooleanField()
     login_method = serializers.ChoiceField(choices=LoginMethod.choices)
+
+
+class LoginResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = CurrentUserSerializer()
