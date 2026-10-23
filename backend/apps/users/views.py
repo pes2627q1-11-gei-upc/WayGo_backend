@@ -4,16 +4,19 @@ from drf_spectacular.utils import (
     extend_schema_view,
 )
 from rest_framework import generics
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import AccessToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.users.models import LoginMethod
 from apps.users.permissions import IsRegisteredUser
 from apps.users.serializers import (
     CurrentUserSerializer,
     GuestSessionResponseSerializer,
+    LoginResponseSerializer,
+    LoginSerializer,
     RegisterSerializer,
     UserProfileSerializer,
 )
@@ -36,6 +39,45 @@ class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
     authentication_classes = []
+
+
+class LoginView(APIView):
+    """Authenticate a registered user and issue a JWT token pair."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Log in with email or username and password",
+        request=LoginSerializer,
+        responses={
+            200: LoginResponseSerializer,
+            400: OpenApiResponse(description="The submitted data is invalid."),
+            401: OpenApiResponse(description="Email or password is incorrect."),
+        },
+    )
+    def post(self, request):
+        serializer = LoginSerializer(data=request.data, context={"request": request})
+        try:
+            serializer.is_valid(raise_exception=True)
+        except AuthenticationFailed as exc:
+            return Response({"detail": exc.detail}, status=401)
+        user = serializer.validated_data["user"]
+
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+                "user": {
+                    "id": user.pk,
+                    "is_guest": False,
+                    "login_method": LoginMethod.PASSWORD,
+                },
+            },
+            status=200,
+        )
 
 
 @extend_schema_view(
