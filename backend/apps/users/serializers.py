@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from .models import User
+from .services import check_verification_code
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -39,3 +40,18 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         return User.objects.create_user(**validated_data, is_active=False)
+
+
+class VerifyEmailSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.CharField(min_length=6, max_length=6)
+
+    @staticmethod
+    def validate_email(value):
+        email = value.lower()
+        return email
+
+    def validate(self, attrs):
+        if check_verification_code(attrs["email"], attrs["code"]):
+            return attrs
+        raise serializers.ValidationError({"code": "Código incorrecto o caducado."})

@@ -1,5 +1,8 @@
 from django.urls import path
 
-from apps.users.views import RegisterView
+from apps.users.views import RegisterView, VerifyEmailView
 
-urlpatterns = [path("register/", RegisterView.as_view(), name="register")]
+urlpatterns = [
+    path("register/", RegisterView.as_view(), name="register"),
+    path("verify-email/", VerifyEmailView.as_view(), name="verify-email"),
+]
