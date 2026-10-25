@@ -215,6 +215,7 @@ def test_patch_perfil_rechaza_username_de_otro_usuario(
     assert usuario_registrado.username == "AnaLopez"
 
 
+@pytest.mark.django_db
 def test_guest_session_devuelve_token_temporal_sin_crear_usuario(client):
     response = client.post(GUEST_SESSION_URL, {}, format="json")
 
