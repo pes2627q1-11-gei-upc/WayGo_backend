@@ -52,9 +52,10 @@ class RegisterView(generics.CreateAPIView):
         send_verification_email.delay(user.email, code)
 
 
-class LoginView(APIView):
+class LoginView(generics.GenericAPIView):
     """Authenticate a registered user and issue a JWT token pair."""
 
+    serializer_class = LoginSerializer
     permission_classes = [AllowAny]
     authentication_classes = []
 
@@ -69,7 +70,7 @@ class LoginView(APIView):
         },
     )
     def post(self, request):
-        serializer = LoginSerializer(data=request.data, context={"request": request})
+        serializer = self.get_serializer(data=request.data)
         try:
             serializer.is_valid(raise_exception=True)
         except AuthenticationFailed as exc:
