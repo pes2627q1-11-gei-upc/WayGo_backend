@@ -5,7 +5,9 @@ from apps.users.views import (
     GuestSessionView,
     LoginView,
     RegisterView,
+    ResendCodeView,
     UserProfileView,
+    VerifyEmailView,
 )
 
 urlpatterns = [
@@ -14,4 +16,6 @@ urlpatterns = [
     path("profile/", UserProfileView.as_view(), name="profile"),
     path("guest-session/", GuestSessionView.as_view(), name="guest-session"),
     path("me/", CurrentUserView.as_view(), name="me"),
+    path("verify-email/", VerifyEmailView.as_view(), name="verify-email"),
+    path("resend-code/", ResendCodeView.as_view(), name="resend-code"),
 ]
