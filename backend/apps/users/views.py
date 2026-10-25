@@ -8,6 +8,7 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.users.models import LoginMethod, User
@@ -17,6 +18,7 @@ from apps.users.serializers import (
     GuestSessionResponseSerializer,
     LoginResponseSerializer,
     LoginSerializer,
+    LogoutSerializer,
     RegisterSerializer,
     ResendCodeSerializer,
     UserProfileSerializer,
@@ -247,3 +249,24 @@ class ResendCodeView(generics.GenericAPIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class LogoutView(generics.GenericAPIView):
+    serializer_class = LogoutSerializer
+    permission_classes = [IsRegisteredUser]
+
+    def post(self, request):
+        ser = self.get_serializer(data=request.data)  # ②
+        ser.is_valid(raise_exception=True)  # ②
+
+        try:
+            token = RefreshToken(ser.validated_data["refresh"])  # ③
+            if str(token["user_id"]) != str(request.user.pk):
+                raise TokenError("El token pertenece a otro usuario.")
+            token.blacklist()
+        except TokenError:
+            return Response(
+                {"refresh": ["Token inválido o caducado."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
