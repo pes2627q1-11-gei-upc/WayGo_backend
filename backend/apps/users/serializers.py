@@ -176,3 +176,7 @@ class ResendCodeSerializer(serializers.Serializer):
     def validate_email(value):
         email = value.lower()
         return email
+
+
+class LogoutSerializer(serializers.Serializer):
+    refresh = serializers.CharField()
