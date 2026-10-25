@@ -14,7 +14,9 @@ from .services import check_verification_code
 
 class LoginSerializer(serializers.Serializer):
     identifier = serializers.CharField(max_length=254)
-    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    password = serializers.CharField(
+        write_only=True, trim_whitespace=False, style={"input_type": "password"}
+    )
 
     def validate(self, attrs):
         request = self.context.get("request")
@@ -43,7 +45,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         model = User
         fields = ("email", "username", "name", "password")
         extra_kwargs = {
-            "password": {"write_only": True},
+            "password": {"write_only": True, "style": {"input_type": "password"}},
             "email": {"validators": []},
             "username": {"validators": []},
         }
@@ -176,3 +178,7 @@ class ResendCodeSerializer(serializers.Serializer):
     def validate_email(value):
         email = value.lower()
         return email
+
+
+class LogoutSerializer(serializers.Serializer):
+    refresh = serializers.CharField()

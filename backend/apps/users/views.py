@@ -8,6 +8,7 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.users.models import LoginMethod, User
@@ -17,6 +18,7 @@ from apps.users.serializers import (
     GuestSessionResponseSerializer,
     LoginResponseSerializer,
     LoginSerializer,
+    LogoutSerializer,
     RegisterSerializer,
     ResendCodeSerializer,
     UserProfileSerializer,
@@ -50,9 +52,10 @@ class RegisterView(generics.CreateAPIView):
         send_verification_email.delay(user.email, code)
 
 
-class LoginView(APIView):
+class LoginView(generics.GenericAPIView):
     """Authenticate a registered user and issue a JWT token pair."""
 
+    serializer_class = LoginSerializer
     permission_classes = [AllowAny]
     authentication_classes = []
 
@@ -67,7 +70,7 @@ class LoginView(APIView):
         },
     )
     def post(self, request):
-        serializer = LoginSerializer(data=request.data, context={"request": request})
+        serializer = self.get_serializer(data=request.data)
         try:
             serializer.is_valid(raise_exception=True)
         except AuthenticationFailed as exc:
@@ -247,3 +250,24 @@ class ResendCodeView(generics.GenericAPIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class LogoutView(generics.GenericAPIView):
+    serializer_class = LogoutSerializer
+    permission_classes = [IsRegisteredUser]
+
+    def post(self, request):
+        ser = self.get_serializer(data=request.data)  # ②
+        ser.is_valid(raise_exception=True)  # ②
+
+        try:
+            token = RefreshToken(ser.validated_data["refresh"])  # ③
+            if str(token["user_id"]) != str(request.user.pk):
+                raise TokenError("El token pertenece a otro usuario.")
+            token.blacklist()
+        except TokenError:
+            return Response(
+                {"refresh": ["Token inválido o caducado."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
