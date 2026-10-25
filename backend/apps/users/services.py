@@ -4,6 +4,7 @@ from django.core.cache import cache
 
 CODE_TTL_SECONDS = 10 * 60
 MAX_ATTEMPTS = 5
+RESEND_COOLDOWN_SECONDS = 60
 
 
 def _code_key(email):
@@ -12,6 +13,10 @@ def _code_key(email):
 
 def _attempts_key(email):
     return f"email_verification:attempts:{email}"
+
+
+def _resend_key(email):
+    return f"email_verification:resend:{email}"
 
 
 def create_verification_code(email):
@@ -46,3 +51,7 @@ def get_remaining_attempts(email):
     if attempts is None:
         return 0
     return MAX_ATTEMPTS - attempts
+
+
+def start_resend_cooldown(email):
+    return cache.add(_resend_key(email), 1, RESEND_COOLDOWN_SECONDS)

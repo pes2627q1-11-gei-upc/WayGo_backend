@@ -55,3 +55,12 @@ class VerifyEmailSerializer(serializers.Serializer):
         if check_verification_code(attrs["email"], attrs["code"]):
             return attrs
         raise serializers.ValidationError({"code": "Código incorrecto o caducado."})
+
+
+class ResendCodeSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    @staticmethod
+    def validate_email(value):
+        email = value.lower()
+        return email
