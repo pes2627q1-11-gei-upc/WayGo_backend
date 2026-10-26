@@ -37,4 +37,5 @@ urlpatterns = [
         name="redoc",
     ),
     path("api/auth/", include("apps.users.urls")),
+    path("api/v1/stations/", include("apps.stations.urls")),
 ]
