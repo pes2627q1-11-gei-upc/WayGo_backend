@@ -3,6 +3,7 @@ from django.utils.translation import gettext_lazy as _
 
 # from apps.users.models import VehicleType
 
+
 class MobilityPoint(models.Model):
     point_id = models.CharField(max_length=100, primary_key=True)
     name = models.CharField(max_length=255)
@@ -13,30 +14,32 @@ class MobilityPoint(models.Model):
     def __str__(self):
         return self.name
 
+
 class ChargingPoint(MobilityPoint):
     class Status(models.TextChoices):
-        OPEN = 'OPEN', _('Open')
-        CLOSE = 'CLOSE', _('Close')
+        OPEN = "OPEN", _("Open")
+        CLOSE = "CLOSE", _("Close")
 
     class SpeedCategory(models.TextChoices):
-        FAST = 'Fast', _('Fast')
-        SEMI_FAST = 'Semi-fast', _('Semi-fast')
-        SUPER_FAST = 'Super-fast', _('Super-fast')
+        FAST = "Fast", _("Fast")
+        SEMI_FAST = "Semi-fast", _("Semi-fast")
+        SUPER_FAST = "Super-fast", _("Super-fast")
 
     class CurrentType(models.TextChoices):
-        AC = 'AC', _('AC')
-        DC = 'DC', _('DC')
-        AC_DC = 'AC/DC', _('AC/DC')
+        AC = "AC", _("AC")
+        DC = "DC", _("DC")
+        AC_DC = "AC/DC", _("AC/DC")
 
     number_of_chargers = models.IntegerField(default=1)
     status = models.CharField(max_length=10, choices=Status.choices)
     speed_category = models.CharField(max_length=20, choices=SpeedCategory.choices)
     current_type = models.CharField(max_length=10, choices=CurrentType.choices)
 
+
 class BikeStation(MobilityPoint):
     class SystemType(models.TextChoices):
-        BICING = 'Bicing', _('Bicing')
-        AMBICI = 'AMBici', _('AMBici')
+        BICING = "Bicing", _("Bicing")
+        AMBICI = "AMBici", _("AMBici")
 
     available_electric_bikes = models.IntegerField()
     available_mechanical_bikes = models.IntegerField()
@@ -46,6 +49,7 @@ class BikeStation(MobilityPoint):
     operational = models.BooleanField(default=True)
     last_updated = models.DateTimeField()
 
+
 class ChargerType(models.Model):
     charger_id = models.CharField(max_length=100, primary_key=True)
     name = models.CharField(max_length=255)
@@ -54,17 +58,14 @@ class ChargerType(models.Model):
     def __str__(self):
         return self.name
 
+
 class Charger(models.Model):
     charger_id = models.CharField(max_length=100, primary_key=True)
     charging_point = models.ForeignKey(
-        ChargingPoint,
-        related_name='chargers',
-        on_delete=models.CASCADE
+        ChargingPoint, related_name="chargers", on_delete=models.CASCADE
     )
     charger_type = models.ForeignKey(
-        ChargerType,
-        related_name='chargers',
-        on_delete=models.RESTRICT
+        ChargerType, related_name="chargers", on_delete=models.RESTRICT
     )
     power = models.FloatField()
     price = models.FloatField(default=0.0)
@@ -73,10 +74,12 @@ class Charger(models.Model):
     def __str__(self):
         return f"{self.charger_id} - {self.power}kW"
 
+
 class Compatibility(models.Model):
     """
     Association class between ChargerType and VehicleType.
     """
+
     charger_type = models.ForeignKey(ChargerType, on_delete=models.CASCADE)
     # uncomment when VehicleType is defined
     # vehicle_type = models.ForeignKey(VehicleType, on_delete=models.CASCADE)
