@@ -1,6 +1,9 @@
+import re
 import secrets
 
 from django.core.cache import cache
+
+from apps.users.models import User
 
 CODE_TTL_SECONDS = 10 * 60
 MAX_ATTEMPTS = 5
@@ -55,3 +58,34 @@ def get_remaining_attempts(email):
 
 def start_resend_cooldown(email):
     return cache.add(_resend_key(email), 1, RESEND_COOLDOWN_SECONDS)
+
+
+def _generate_unique_username(email):
+    base = re.sub(r"[^a-zA-Z0-9._]", "", email.split("@")[0])[:40] or "usuario"
+    username = base
+    suffix = 1
+    while User.objects.filter(username__iexact=username).exists():
+        username = f"{base}{suffix}"
+        suffix += 1
+    return username
+
+
+def get_or_create_google_user(google_data):
+    email = google_data["email"]
+
+    user = User.objects.filter(email__iexact=email).first()
+
+    if user is None:
+        user = User.objects.create_user(
+            email=email,
+            username=_generate_unique_username(email),
+            name=google_data["name"] or email.split("@")[0],
+            is_active=True,
+        )
+        return (user, True)
+
+    if not user.is_active:
+        user.is_active = True
+        user.set_unusable_password()
+        user.save()
+    return (user, False)

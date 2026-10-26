@@ -176,4 +176,6 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 AUTH_USER_MODEL = "users.User"
 INSTALLED_APPS += ["apps.users.apps.UsersConfig"]
 
-INSTALLED_APPS += ["apps.users", "rest_framework_gis", "apps.stations"]
+INSTALLED_APPS += ["rest_framework_gis", "apps.stations"]
+# Client IDs de Google aceptados para el login (separados por comas en el .env)
+GOOGLE_CLIENT_IDS = env.list("GOOGLE_CLIENT_ID", default=[])

@@ -15,6 +15,7 @@ from apps.users.models import LoginMethod, User
 from apps.users.permissions import IsRegisteredUser
 from apps.users.serializers import (
     CurrentUserSerializer,
+    GoogleLoginSerializer,
     GuestSessionResponseSerializer,
     LoginResponseSerializer,
     LoginSerializer,
@@ -24,7 +25,11 @@ from apps.users.serializers import (
     UserProfileSerializer,
     VerifyEmailSerializer,
 )
-from apps.users.services import create_verification_code, start_resend_cooldown
+from apps.users.services import (
+    create_verification_code,
+    get_or_create_google_user,
+    start_resend_cooldown,
+)
 from apps.users.tasks import send_verification_email
 
 
@@ -271,3 +276,46 @@ class LogoutView(generics.GenericAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class GoogleLoginView(generics.GenericAPIView):
+    """Authenticate with a Google id_token and issue a JWT token pair."""
+
+    serializer_class = GoogleLoginSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Log in with a Google account",
+        request=GoogleLoginSerializer,
+        responses={
+            200: LoginResponseSerializer,
+            201: LoginResponseSerializer,
+            400: OpenApiResponse(description="The submitted data is invalid."),
+            401: OpenApiResponse(description="The Google id_token is not valid."),
+        },
+    )
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except AuthenticationFailed as exc:
+            return Response({"detail": exc.detail}, status=401)
+
+        user, created = get_or_create_google_user(
+            serializer.validated_data["google_data"]
+        )
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+                "user": {
+                    "id": user.pk,
+                    "is_guest": False,
+                    "login_method": LoginMethod.GOOGLE,
+                },
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
