@@ -163,4 +163,4 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 AUTH_USER_MODEL = "users.User"
-INSTALLED_APPS += ["apps.users"]
+INSTALLED_APPS += ["apps.users", "rest_framework_gis", "apps.stations"]

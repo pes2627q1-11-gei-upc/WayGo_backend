@@ -1,5 +1,6 @@
 Django>=5.0
 djangorestframework
+djangorestframework-gis>=1.0.0
 drf-spectacular
 djangorestframework-simplejwt
 django-environ

@@ -1,7 +1,13 @@
 from .base import *
+import os
 
 DEBUG = True
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "backend"]
 
 # Emails are printed in the container logs instead of being sent.
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# Only apply these manual library paths if the operating system is Windows ('nt')
+if os.name == 'nt':
+    GDAL_LIBRARY_PATH = r'C:\Program Files\PostgreSQL\18\bin\libgdal-35.dll'
+    GEOS_LIBRARY_PATH = r'C:\Program Files\PostgreSQL\18\bin\libgeos_c.dll'
