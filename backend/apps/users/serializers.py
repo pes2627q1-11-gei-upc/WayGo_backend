@@ -8,6 +8,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 
+from integrations.google_auth import InvalidGoogleToken, verify_google_id_token
+
 from .models import LoginMethod, User
 from .services import check_verification_code
 
@@ -182,3 +184,14 @@ class ResendCodeSerializer(serializers.Serializer):
 
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField()
+
+
+class GoogleLoginSerializer(serializers.Serializer):
+    id_token = serializers.CharField()
+
+    def validate(self, attrs):
+        try:
+            attrs["google_data"] = verify_google_id_token(attrs["id_token"])
+        except InvalidGoogleToken as e:
+            raise AuthenticationFailed("Token de Google no válido.") from e
+        return attrs
