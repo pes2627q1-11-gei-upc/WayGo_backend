@@ -1,6 +1,8 @@
 from rest_framework import serializers
 from rest_framework_gis.serializers import GeoFeatureModelSerializer
-from .models import ChargingPoint, Charger, ChargerType, BikeStation
+
+from .models import BikeStation, Charger, ChargerType, ChargingPoint
+
 
 class ChargerTypeSerializer(serializers.ModelSerializer):
     class Meta:

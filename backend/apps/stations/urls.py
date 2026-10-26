@@ -1,6 +1,7 @@
-from django.urls import path, include
+from django.urls import include, path
 from rest_framework.routers import DefaultRouter
-from .views import ChargingPointViewSet, BikeStationViewSet
+
+from .views import BikeStationViewSet, ChargingPointViewSet
 
 router = DefaultRouter()
 router.register(r'charging-points', ChargingPointViewSet, basename='charging-point')

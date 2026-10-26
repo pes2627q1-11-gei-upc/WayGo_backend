@@ -1,7 +1,9 @@
-from django.core.management.base import BaseCommand
 from django.contrib.gis.geos import Point
+from django.core.management.base import BaseCommand
 from django.utils import timezone
-from apps.stations.models import ChargingPoint, BikeStation, ChargerType, Charger
+
+from apps.stations.models import BikeStation, Charger, ChargerType, ChargingPoint
+
 
 class Command(BaseCommand):
     help = 'Loads 10 Charging Points and 5 Bike Stations for Barcelona'
@@ -18,7 +20,7 @@ class Command(BaseCommand):
         chademo = ChargerType.objects.create(charger_id='CHADEMO', name='CHAdeMO')
 
         self.stdout.write("Creating 10 Charging Points in Barcelona...")
-        
+
         # 1. Sagrada Familia
         cp1 = ChargingPoint.objects.create(
             point_id='CP-BCN-001', name='Endolla BCN - Sagrada Familia',
@@ -114,7 +116,7 @@ class Command(BaseCommand):
         Charger.objects.create(charger_id='CHG-010A', charging_point=cp10, charger_type=type2, power=11.0, price=0.25, schedule='24/7')
 
         self.stdout.write("Creating 5 Bike Stations (Bicing) in Barcelona...")
-        
+
         BikeStation.objects.create(
             point_id='BIKE-BCN-001', name='Bicing - Parc de la Ciutadella',
             address='Passeig de Picasso, 1, Barcelona', location=Point(2.1873, 41.3882, srid=4326),

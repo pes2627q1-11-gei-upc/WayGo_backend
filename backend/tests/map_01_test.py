@@ -1,8 +1,10 @@
 import pytest
-from rest_framework.test import APIClient
-from django.urls import reverse
 from django.contrib.gis.geos import Point
-from apps.stations.models import ChargingPoint, ChargerType, Charger
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from apps.stations.models import Charger, ChargerType, ChargingPoint
+
 
 @pytest.fixture
 def api_client():
@@ -30,17 +32,17 @@ def bcn_charging_point(db):
 
 @pytest.mark.django_db
 class TestChargingPointAPI:
-    
+
     def test_list_charging_points(self, api_client, bcn_charging_point):
         """US #93: Verify the list endpoint returns lightweight GeoJSON."""
         url = reverse('charging-point-list') # Assumes router basename is 'charging-point'
         response = api_client.get(url)
-        
+
         assert response.status_code == 200
         data = response.json()
         assert data['type'] == 'FeatureCollection'
         assert len(data['features']) == 1
-        
+
         # Check that heavy details (like nested chargers) are omitted for map performance
         properties = data['features'][0]['properties']
         assert 'chargers' not in properties
@@ -50,10 +52,10 @@ class TestChargingPointAPI:
         """US #99: Verify the detail endpoint returns full metadata."""
         url = reverse('charging-point-detail', args=[bcn_charging_point.point_id])
         response = api_client.get(url)
-        
+
         assert response.status_code == 200
         feature = response.json()
-        
+
         properties = feature['properties']
         assert properties['name'] == bcn_charging_point.name
         # Chargers should be nested in the detail view
@@ -64,7 +66,7 @@ class TestChargingPointAPI:
         """US #101: Verify handling of non-existent identifiers."""
         url = reverse('charging-point-detail', args=['INVALID-ID-999'])
         response = api_client.get(url)
-        
+
         assert response.status_code == 404
         assert "no existe" in response.json()['detail']
 
@@ -82,10 +84,10 @@ class TestChargingPointAPI:
         url = reverse('charging-point-list')
         # Bounding box around Barcelona: min_lon, min_lat, max_lon, max_lat
         bbox_query = "?in_bbox=2.0,41.2,2.3,41.5"
-        
+
         response = api_client.get(f"{url}{bbox_query}")
         data = response.json()
-        
+
         # Should only return the Barcelona point, omitting Madrid
         assert len(data['features']) == 1
         assert data['features'][0]['properties']['point_id'] == bcn_charging_point.point_id

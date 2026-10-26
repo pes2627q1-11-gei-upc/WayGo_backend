@@ -1,14 +1,14 @@
-from django.db import models
 from django.contrib.gis.db import models
 from django.utils.translation import gettext_lazy as _
-# from apps.users.models import VehicleType 
+
+# from apps.users.models import VehicleType
 
 class MobilityPoint(models.Model):
     point_id = models.CharField(max_length=100, primary_key=True)
     name = models.CharField(max_length=255)
     address = models.CharField(max_length=255)
     # Using PostGIS PointField instead of separate lat/lon doubles for spatial map queries
-    location = models.PointField(srid=4326, help_text="Longitude and Latitude") 
+    location = models.PointField(srid=4326, help_text="Longitude and Latitude")
 
     def __str__(self):
         return self.name
@@ -47,7 +47,7 @@ class BikeStation(MobilityPoint):
     last_updated = models.DateTimeField()
 
 class ChargerType(models.Model):
-    charger_id = models.CharField(max_length=100, primary_key=True) 
+    charger_id = models.CharField(max_length=100, primary_key=True)
     name = models.CharField(max_length=255)
     image = models.URLField(blank=True, null=True)
 
@@ -57,13 +57,13 @@ class ChargerType(models.Model):
 class Charger(models.Model):
     charger_id = models.CharField(max_length=100, primary_key=True)
     charging_point = models.ForeignKey(
-        ChargingPoint, 
-        related_name='chargers', 
+        ChargingPoint,
+        related_name='chargers',
         on_delete=models.CASCADE
     )
     charger_type = models.ForeignKey(
-        ChargerType, 
-        related_name='chargers', 
+        ChargerType,
+        related_name='chargers',
         on_delete=models.RESTRICT
     )
     power = models.FloatField()
@@ -80,7 +80,7 @@ class Compatibility(models.Model):
     charger_type = models.ForeignKey(ChargerType, on_delete=models.CASCADE)
     # uncomment when VehicleType is defined
     # vehicle_type = models.ForeignKey(VehicleType, on_delete=models.CASCADE)
-    
+
     max_power = models.FloatField()
 
     class Meta:
