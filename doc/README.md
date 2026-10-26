@@ -26,3 +26,16 @@ usa `Ctrl+C`. Para eliminar también los datos locales, ejecuta:
 ```sh
 docker compose --env-file .env -f backend/docker-compose.yml down -v
 ```
+
+## Documentación de la API
+
+Con el backend en marcha, abre estas direcciones en el navegador:
+
+- Swagger UI: `http://localhost:8080/api/docs/`
+- Esquema OpenAPI: `http://localhost:8080/api/schema/`
+- ReDoc: `http://localhost:8080/api/redoc/`
+
+Swagger UI permite consultar las rutas, métodos HTTP, datos de entrada, respuestas y errores.
+También permite ejecutar las llamadas desde el navegador. El esquema OpenAPI se puede usar
+con otras herramientas compatibles para generar clientes o compartir el contrato con frontend.
+

@@ -1,10 +1,43 @@
+from collections.abc import Mapping
+
+from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import (
     validate_password as django_validate_password,
 )
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
 
-from .models import User
+from .models import LoginMethod, User
+from .services import check_verification_code
+
+
+class LoginSerializer(serializers.Serializer):
+    identifier = serializers.CharField(max_length=254)
+    password = serializers.CharField(
+        write_only=True, trim_whitespace=False, style={"input_type": "password"}
+    )
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        identifier = attrs["identifier"].strip()
+        if "@" in identifier:
+            email = identifier.lower()
+        else:
+            user = (
+                User.objects.filter(username__iexact=identifier).only("email").first()
+            )
+            email = user.email if user else identifier
+
+        user = authenticate(
+            request=request,
+            email=email,
+            password=attrs["password"],
+        )
+        if user is None:
+            raise AuthenticationFailed("Email o contraseña incorrectos.")
+        attrs["user"] = user
+        return attrs
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -12,7 +45,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         model = User
         fields = ("email", "username", "name", "password")
         extra_kwargs = {
-            "password": {"write_only": True},
+            "password": {"write_only": True, "style": {"input_type": "password"}},
             "email": {"validators": []},
             "username": {"validators": []},
         }
@@ -38,4 +71,114 @@ class RegisterSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
-        return User.objects.create_user(**validated_data)
+        return User.objects.create_user(**validated_data, is_active=False)
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+    EDITABLE_FIELDS = {
+        "username",
+        "name",
+        "language",
+        "email",
+    }
+
+    language_display = serializers.CharField(
+        source="get_language_display", read_only=True
+    )
+
+    class Meta:
+        model = User
+        fields = (
+            "email",
+            "name",
+            "username",
+            "language",
+            "language_display",
+        )
+        read_only_fields = ("language_display",)
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            unknown_fields = set(data) - self.EDITABLE_FIELDS
+            if unknown_fields:
+                raise serializers.ValidationError(
+                    dict.fromkeys(
+                        sorted(unknown_fields),
+                        "Aquest camp no es pot modificar des del perfil.",
+                    )
+                )
+        return super().to_internal_value(data)
+
+    def validate_email(self, value):
+        email = value.lower()
+        users = User.objects.filter(email__iexact=email)
+        if self.instance:
+            users = users.exclude(pk=self.instance.pk)
+        if users.exists():
+            raise serializers.ValidationError("Ja existeix un usuari amb aquest email.")
+        return email
+
+    def validate_username(self, value):
+        username = value.strip()
+        users = User.objects.filter(username__iexact=username)
+        if self.instance:
+            users = users.exclude(pk=self.instance.pk)
+        if users.exists():
+            raise serializers.ValidationError(
+                "Ja existeix un usuari amb aquest username."
+            )
+        return username
+
+    def validate_name(self, value):
+        return value.strip()
+
+
+class GuestSessionUserSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    is_guest = serializers.BooleanField()
+    login_method = serializers.ChoiceField(choices=LoginMethod.choices)
+
+
+class GuestSessionResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    user = GuestSessionUserSerializer()
+
+
+class CurrentUserSerializer(serializers.Serializer):
+    id = serializers.JSONField()
+    is_guest = serializers.BooleanField()
+    login_method = serializers.ChoiceField(choices=LoginMethod.choices)
+
+
+class LoginResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = CurrentUserSerializer()
+
+
+class VerifyEmailSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.CharField(min_length=6, max_length=6)
+
+    @staticmethod
+    def validate_email(value):
+        email = value.lower()
+        return email
+
+    def validate(self, attrs):
+        if check_verification_code(attrs["email"], attrs["code"]):
+            return attrs
+        raise serializers.ValidationError({"code": "Código incorrecto o caducado."})
+
+
+class ResendCodeSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    @staticmethod
+    def validate_email(value):
+        email = value.lower()
+        return email
+
+
+class LogoutSerializer(serializers.Serializer):
+    refresh = serializers.CharField()
