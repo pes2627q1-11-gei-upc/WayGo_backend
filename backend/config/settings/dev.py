@@ -3,7 +3,7 @@ import os
 from .base import *
 
 DEBUG = True
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "backend"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "backend", "10.0.2.2"]
 
 # Emails are printed in the container logs instead of being sent.
 EMAIL_BACKEND = env(
