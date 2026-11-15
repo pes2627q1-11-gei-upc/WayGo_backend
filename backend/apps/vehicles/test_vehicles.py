@@ -183,7 +183,7 @@ def test_selecting_a_vehicle_keeps_other_users_selection_unchanged(
 
 @pytest.mark.django_db
 def test_user_cannot_select_vehicle_not_linked_to_their_account(
-    first_user_client, second_user
+    first_user_client, first_user, second_user
 ):
     vehicle = Vehicle.objects.create(license_plate="8888 YYY", brand="Kia", model="EV6")
     VehicleUser.objects.create(user=second_user, vehicle=vehicle, active=True)
