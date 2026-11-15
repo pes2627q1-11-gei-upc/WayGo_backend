@@ -12,11 +12,8 @@ class VehicleCatalogUnavailable(APIException):
 def get_makes_catalog():
     base_url = settings.OPEN_EV_DATA_API_URL
     try:
-        response = requests.get(
-            f"{base_url.rstrip('/')}/api/v1/makes/list", timeout=5
-        )
+        response = requests.get(f"{base_url.rstrip('/')}/api/v1/makes/list", timeout=5)
         response.raise_for_status()
         return response.json()
     except (requests.RequestException, ValueError) as exc:
         raise VehicleCatalogUnavailable() from exc
-

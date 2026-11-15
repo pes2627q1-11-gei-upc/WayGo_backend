@@ -124,9 +124,7 @@ def test_first_vehicle_is_active_and_later_vehicle_is_inactive(
 
 
 @pytest.mark.django_db
-def test_vehicle_image_url_is_always_null_for_now(
-    first_user_client, vehicle_payload
-):
+def test_vehicle_image_url_is_always_null_for_now(first_user_client, vehicle_payload):
     response = first_user_client.post(
         reverse("vehicle-list-create"), vehicle_payload, format="json"
     )
@@ -201,9 +199,7 @@ def test_vehicle_registration_requires_registered_user(client, vehicle_payload):
 @pytest.mark.django_db
 def test_guest_cannot_register_vehicle(client, vehicle_payload):
     guest_response = client.post(reverse("guest-session"), {}, format="json")
-    client.credentials(
-        HTTP_AUTHORIZATION=f"Bearer {guest_response.data['access']}"
-    )
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {guest_response.data['access']}")
 
     response = client.post(
         reverse("vehicle-list-create"), vehicle_payload, format="json"
@@ -245,5 +241,3 @@ def test_vehicle_update_is_not_available_in_registration_scope(
 
     assert response.status_code == 405
     assert Vehicle.objects.get(license_plate="1234 ABC").model == "Model 3"
-
-

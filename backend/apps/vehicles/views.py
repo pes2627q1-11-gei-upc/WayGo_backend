@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.users.permissions import IsRegisteredUser
+
 from .models import Vehicle, VehicleUser
 from .serializers import VehicleSerializer
 from .services import get_makes_catalog
