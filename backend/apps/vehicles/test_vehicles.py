@@ -383,9 +383,7 @@ def test_delete_active_vehicle_activates_another_vehicle_for_same_user(
 def test_user_cannot_delete_vehicle_not_associated_with_their_account(
     first_user_client, second_user
 ):
-    vehicle = Vehicle.objects.create(
-        license_plate="8888 YYY", brand="Kia", model="EV6"
-    )
+    vehicle = Vehicle.objects.create(license_plate="8888 YYY", brand="Kia", model="EV6")
     VehicleUser.objects.create(user=second_user, vehicle=vehicle, active=True)
 
     response = first_user_client.delete(
