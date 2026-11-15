@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from datetime import timedelta
 from pathlib import Path
+from celery.schedules import crontab
 
 import environ
 
@@ -179,3 +180,31 @@ INSTALLED_APPS += ["apps.users.apps.UsersConfig"]
 INSTALLED_APPS += ["rest_framework_gis", "apps.stations"]
 # Client IDs de Google aceptados para el login (separados por comas en el .env)
 GOOGLE_CLIENT_IDS = env.list("GOOGLE_CLIENT_ID", default=[])
+
+# Keys for external APIs (from .env)
+REVE_API_USER = env("REVE_API_USER", default="")
+REVE_API_KEY = env("REVE_API_KEY", default="")
+BICING_API_TOKEN = env("BICING_API_TOKEN", default="")
+
+
+# Celery: periodic tasks
+# T1: Charging stations
+# T2: Bike stations
+CELERY_BEAT_SCHEDULE = {
+    'dynamic-charging-points-t1': {
+        'task': 'apps.stations.tasks.update_dynamic_charging_points',
+        'schedule': crontab(minute='*/15'), 
+    },
+    'dynamic-bicing-t2': {
+        'task': 'apps.stations.tasks.update_dynamic_bicing',
+        'schedule': crontab(minute='*/5'),
+    },
+    'dynamic-ambici-t2': {
+        'task': 'apps.stations.tasks.update_dynamic_ambici',
+        'schedule': crontab(minute='*/5'),
+    },
+    'static-build-weekly': {
+        'task': 'apps.stations.tasks.trigger_all_static_builds',
+        'schedule': crontab(minute=0, hour=3, day_of_week='sunday'), # Every Sunday at 3:00 AM
+    },
+}
