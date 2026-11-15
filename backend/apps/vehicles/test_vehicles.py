@@ -185,9 +185,7 @@ def test_selecting_a_vehicle_keeps_other_users_selection_unchanged(
 def test_user_cannot_select_vehicle_not_linked_to_their_account(
     first_user_client, second_user
 ):
-    vehicle = Vehicle.objects.create(
-        license_plate="8888 YYY", brand="Kia", model="EV6"
-    )
+    vehicle = Vehicle.objects.create(license_plate="8888 YYY", brand="Kia", model="EV6")
     VehicleUser.objects.create(user=second_user, vehicle=vehicle, active=True)
 
     response = first_user_client.post(
@@ -212,12 +210,8 @@ def test_vehicle_list_returns_each_users_selected_vehicle_state(
     shared_vehicle = Vehicle.objects.create(
         license_plate="8888 YYY", brand="Kia", model="EV6"
     )
-    VehicleUser.objects.create(
-        user=first_user, vehicle=shared_vehicle, active=False
-    )
-    VehicleUser.objects.create(
-        user=second_user, vehicle=shared_vehicle, active=True
-    )
+    VehicleUser.objects.create(user=first_user, vehicle=shared_vehicle, active=False)
+    VehicleUser.objects.create(user=second_user, vehicle=shared_vehicle, active=True)
 
     client.force_authenticate(user=first_user)
     first_response = client.get(reverse("vehicle-list-create"))
@@ -235,9 +229,7 @@ def test_vehicle_list_returns_each_users_selected_vehicle_state(
 
 
 @pytest.mark.django_db
-def test_vehicle_image_url_is_always_null_for_now(
-    first_user_client, vehicle_payload
-):
+def test_vehicle_image_url_is_always_null_for_now(first_user_client, vehicle_payload):
     response = first_user_client.post(
         reverse("vehicle-list-create"), vehicle_payload, format="json"
     )
@@ -312,9 +304,7 @@ def test_vehicle_registration_requires_registered_user(client, vehicle_payload):
 @pytest.mark.django_db
 def test_guest_cannot_register_vehicle(client, vehicle_payload):
     guest_response = client.post(reverse("guest-session"), {}, format="json")
-    client.credentials(
-        HTTP_AUTHORIZATION=f"Bearer {guest_response.data['access']}"
-    )
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {guest_response.data['access']}")
 
     response = client.post(
         reverse("vehicle-list-create"), vehicle_payload, format="json"
@@ -356,5 +346,3 @@ def test_vehicle_update_is_not_available_in_registration_scope(
 
     assert response.status_code == 405
     assert Vehicle.objects.get(license_plate="1234 ABC").model == "Model 3"
-
-

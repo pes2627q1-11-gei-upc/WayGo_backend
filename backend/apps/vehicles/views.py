@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.users.permissions import IsRegisteredUser
+
 from .models import Vehicle, VehicleUser
 from .serializers import VehicleSelectionSerializer, VehicleSerializer
 from .services import get_makes_catalog
@@ -63,9 +64,7 @@ class VehicleSelectView(APIView):
             200: VehicleSerializer,
             400: OpenApiResponse(description="The submitted data is invalid."),
             401: OpenApiResponse(description="Authentication is required."),
-            403: OpenApiResponse(
-                description="A registered user account is required."
-            ),
+            403: OpenApiResponse(description="A registered user account is required."),
             404: OpenApiResponse(
                 description="The vehicle is not associated with this user."
             ),
