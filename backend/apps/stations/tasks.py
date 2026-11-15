@@ -145,48 +145,63 @@ def update_dynamic_charging_points(self):
     # API 4: Fetch real-time status (OPEN/CLOSE) and update existing ChargingPoints
     pass
 
-@shared_task
+@shared_task(
+    bind=True, 
+    # Automatically retry if the API is down or times out
+    autoretry_for=(requests.exceptions.RequestException,), 
+    retry_backoff=True, # Exponential backoff (retries after 1s, 2s, 4s...)
+    max_retries=3
+)
 def update_dynamic_bicing(self):
     # API 5: Fetch available bikes/slots and update existing Bicing stations
     url = "https://opendata-ajuntament.barcelona.cat/data/dataset/6aa3416d-ce1a-494d-861b-7bd07f069600/resource/1b215493-9e63-4a12-8980-2d7e0fa19f85/download"
 
     headers = {"Authorization": settings.BICING_API_TOKEN}
-    
-    try:
-        response = requests.get(url, timeout=15)
-        response.raise_for_status() # Raises an error for 4xx/5xx HTTP codes
-        data = response.json()
-        
-        # Open a database transaction
-        with transaction.atomic():
-            for item in data.get('results', []):
-                # ==========================================
-                # ADAPTATION ZONE: Parse JSON and map to Django 
-                # ==========================================
-                
-                point_id = str(item['id'])
-                lon = float(item['coordinates']['longitude'])
-                lat = float(item['coordinates']['latitude'])
-                
-                # 1. Create the spatial point
-                location = Point(lon, lat, srid=4326)
-                
-                # 2. Update or create the model
-                BikeStation.objects.update_or_create(
-                    point_id=point_id,
-                    defaults={
-                        'name': item.get('station_name', 'Unknown'),
-                        'location': location,
-                        # ... other fields
-                    }
-                )
-                
-        logger.info(f"Successfully processed {len(data.get('results', []))} records.")
-        
-    except Exception as e:
-        logger.error(f"Task failed: {str(e)}")
-        raise # Reraise so Celery logs the failure and triggers the retry
-    pass
+
+    response = requests.get(url, headers=headers, timeout=15)
+    response.raise_for_status()
+    payload = response.json()
+
+    # Parse top-level Unix timestamp
+    feed_ts = payload.get("last_updated")
+    feed_updated_at = (
+        datetime.fromtimestamp(int(feed_ts), tz=dt_timezone.utc)
+        if feed_ts
+        else datetime.now(tz=dt_timezone.utc)
+    )
+
+    stations = payload.get("data", {}).get("stations", [])
+    updated_count = 0
+
+    with transaction.atomic():
+        for item in stations:
+            raw_id = item.get("station_id")
+            if raw_id is None:
+                continue
+
+            bike_types = item.get("num_bikes_available_types", {})
+            try:
+                mechanical = int(bike_types.get("mechanical", 0))
+                ebike = int(bike_types.get("ebike", 0))
+                slots = int(item.get("num_docks_available", 0))
+            except (TypeError, ValueError):
+                logger.warning(f"Skipping Bicing dynamic update for {raw_id}: invalid counts.")
+                continue
+
+            # GBFS status is "IN_SERVICE", "PLANNED", "MAINTENANCE", or "END_OF_LIFE"
+            is_operational = item.get("status") == "IN_SERVICE"
+            point_id = f"bicing_{raw_id}"
+
+            rows = BikeStation.objects.filter(point_id=point_id).update(
+                available_mechanical_bikes=mechanical,
+                available_electric_bikes=ebike,
+                available_slots=slots,
+                operational=is_operational,
+                last_updated=feed_updated_at,
+            )
+            updated_count += rows
+
+    return f"Dynamic Bicing sync complete: {updated_count} stations updated."
 
 @shared_task
 def update_dynamic_ambici(self):

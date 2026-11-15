@@ -193,18 +193,18 @@ BICING_API_TOKEN = env("BICING_API_TOKEN", default="")
 CELERY_BEAT_SCHEDULE = {
     'dynamic-charging-points-t1': {
         'task': 'apps.stations.tasks.update_dynamic_charging_points',
-        'schedule': crontab(minute='*/15'), 
+        'schedule': crontab(minute='*/5'), 
     },
     'dynamic-bicing-t2': {
         'task': 'apps.stations.tasks.update_dynamic_bicing',
-        'schedule': crontab(minute='*/5'),
+        'schedule': crontab(minute='*/2'),
     },
     'dynamic-ambici-t2': {
         'task': 'apps.stations.tasks.update_dynamic_ambici',
-        'schedule': crontab(minute='*/5'),
+        'schedule': crontab(minute='*/2'),
     },
-    'static-build-weekly': {
+    'static-build-daily': {
         'task': 'apps.stations.tasks.trigger_all_static_builds',
-        'schedule': crontab(minute=0, hour=3, day_of_week='sunday'), # Every Sunday at 3:00 AM
+        'schedule': crontab(minute=0, hour=3), # Every day at 3:00 AM
     },
 }

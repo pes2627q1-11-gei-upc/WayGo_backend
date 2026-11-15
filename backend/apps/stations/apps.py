@@ -1,13 +1,18 @@
 from django.apps import AppConfig
 import sys
+import os
 
 class StationsConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
     name = "apps.stations"
     def ready(self):
-            # Prevent running tasks during management commands like makemigrations or collectstatic
-            if 'runserver' in sys.argv or 'gunicorn' in ''.join(sys.argv):
-                # Import locally to prevent circular imports during Django setup
+            is_runserver = "runserver" in sys.argv and os.environ.get("RUN_MAIN") == "true"
+            is_gunicorn = "gunicorn" in "".join(sys.argv)
+
+            if is_runserver or is_gunicorn:
                 from .tasks import trigger_all_static_builds
-                # Delay sends it to Celery rather than blocking the server startup
-                trigger_all_static_builds.delay()
+                try:
+                    trigger_all_static_builds.delay()
+                except Exception:
+                    # Prevents backend startup crash if Redis isn't ready yet
+                    pass
