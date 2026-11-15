@@ -67,3 +67,10 @@ class VehicleSerializer(serializers.ModelSerializer):
                     active=is_first_vehicle,
                 )
         return vehicle
+
+
+class VehicleSelectionSerializer(serializers.Serializer):
+    license_plate = serializers.CharField(max_length=15)
+
+    def validate_license_plate(self, value):
+        return value.strip().upper()

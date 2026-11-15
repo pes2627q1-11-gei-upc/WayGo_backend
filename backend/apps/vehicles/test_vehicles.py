@@ -124,6 +124,117 @@ def test_first_vehicle_is_active_and_later_vehicle_is_inactive(
 
 
 @pytest.mark.django_db
+def test_selecting_another_vehicle_deactivates_the_previous_one(
+    first_user_client, first_user, vehicle_payload
+):
+    first_user_client.post(
+        reverse("vehicle-list-create"), vehicle_payload, format="json"
+    )
+    first_user_client.post(
+        reverse("vehicle-list-create"),
+        {"license_plate": "9999 ZZZ", "brand": "Volvo", "model": "EX30"},
+        format="json",
+    )
+
+    response = first_user_client.post(
+        reverse("vehicle-select"),
+        {"license_plate": "9999 zzz"},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.data["license_plate"] == "9999 ZZZ"
+    assert response.data["active"] is True
+    links = VehicleUser.objects.filter(user=first_user)
+    assert links.filter(active=True).count() == 1
+    assert links.get(vehicle__license_plate="1234 ABC").active is False
+    assert links.get(vehicle__license_plate="9999 ZZZ").active is True
+
+
+@pytest.mark.django_db
+def test_selecting_a_vehicle_keeps_other_users_selection_unchanged(
+    first_user_client, first_user, second_user, client, vehicle_payload
+):
+    first_user_client.post(
+        reverse("vehicle-list-create"), vehicle_payload, format="json"
+    )
+    first_user_client.post(
+        reverse("vehicle-list-create"),
+        {"license_plate": "9999 ZZZ", "brand": "Volvo", "model": "EX30"},
+        format="json",
+    )
+
+    second_vehicle = Vehicle.objects.create(
+        license_plate="8888 YYY", brand="Kia", model="EV6"
+    )
+    VehicleUser.objects.create(user=second_user, vehicle=second_vehicle, active=True)
+    client.force_authenticate(user=first_user)
+
+    response = client.post(
+        reverse("vehicle-select"),
+        {"license_plate": "9999 ZZZ"},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert VehicleUser.objects.get(user=second_user, vehicle=second_vehicle).active
+    assert VehicleUser.objects.filter(user=first_user, active=True).count() == 1
+
+
+@pytest.mark.django_db
+def test_user_cannot_select_vehicle_not_linked_to_their_account(
+    first_user_client, second_user
+):
+    vehicle = Vehicle.objects.create(
+        license_plate="8888 YYY", brand="Kia", model="EV6"
+    )
+    VehicleUser.objects.create(user=second_user, vehicle=vehicle, active=True)
+
+    response = first_user_client.post(
+        reverse("vehicle-select"),
+        {"license_plate": "8888 YYY"},
+        format="json",
+    )
+
+    assert response.status_code == 404
+    assert VehicleUser.objects.get(user=second_user, vehicle=vehicle).active is True
+    assert VehicleUser.objects.filter(user=first_user, active=True).count() == 0
+
+
+@pytest.mark.django_db
+def test_vehicle_list_returns_each_users_selected_vehicle_state(
+    first_user_client, first_user, second_user, client, vehicle_payload
+):
+    first_user_client.post(
+        reverse("vehicle-list-create"), vehicle_payload, format="json"
+    )
+    first_vehicle = Vehicle.objects.get(license_plate="1234 ABC")
+    shared_vehicle = Vehicle.objects.create(
+        license_plate="8888 YYY", brand="Kia", model="EV6"
+    )
+    VehicleUser.objects.create(
+        user=first_user, vehicle=shared_vehicle, active=False
+    )
+    VehicleUser.objects.create(
+        user=second_user, vehicle=shared_vehicle, active=True
+    )
+
+    client.force_authenticate(user=first_user)
+    first_response = client.get(reverse("vehicle-list-create"))
+    client.force_authenticate(user=second_user)
+    second_response = client.get(reverse("vehicle-list-create"))
+
+    first_active = {
+        item["license_plate"]: item["active"] for item in first_response.data
+    }
+    second_active = {
+        item["license_plate"]: item["active"] for item in second_response.data
+    }
+    assert first_active == {first_vehicle.license_plate: True, "8888 YYY": False}
+    assert second_active == {"8888 YYY": True}
+
+
+@pytest.mark.django_db
 def test_vehicle_image_url_is_always_null_for_now(
     first_user_client, vehicle_payload
 ):

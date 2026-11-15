@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 
 class Vehicle(models.Model):
@@ -38,7 +39,12 @@ class VehicleUser(models.Model):
             models.UniqueConstraint(
                 fields=["user", "vehicle"],
                 name="unique_user_vehicle_link",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["user"],
+                condition=Q(active=True),
+                name="unique_active_vehicle_per_user",
+            ),
         ]
 
     def __str__(self):
