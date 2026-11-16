@@ -63,7 +63,12 @@ class Migration(migrations.Migration):
                     models.UniqueConstraint(
                         fields=("user", "vehicle"),
                         name="unique_user_vehicle_link",
-                    )
+                    ),
+                    models.UniqueConstraint(
+                        condition=models.Q(active=True),
+                        fields=("user",),
+                        name="unique_active_vehicle_per_user",
+                    ),
                 ]
             },
         ),
