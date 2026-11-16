@@ -315,19 +315,84 @@ def test_guest_cannot_register_vehicle(client, vehicle_payload):
 
 
 @pytest.mark.django_db
-def test_vehicle_delete_is_not_available_in_registration_scope(
-    first_user_client, vehicle_payload
+def test_delete_removes_only_current_users_association_when_vehicle_is_shared(
+    first_user_client, first_user, second_user, vehicle_payload
 ):
     first_user_client.post(
         reverse("vehicle-list-create"), vehicle_payload, format="json"
+    )
+    vehicle = Vehicle.objects.get(license_plate="1234 ABC")
+    VehicleUser.objects.create(user=second_user, vehicle=vehicle, active=True)
+
+    response = first_user_client.delete(
+        reverse("vehicle-detail", kwargs={"license_plate": vehicle.license_plate})
+    )
+
+    assert response.status_code == 204
+    assert not VehicleUser.objects.filter(user=first_user, vehicle=vehicle).exists()
+    assert VehicleUser.objects.get(user=second_user, vehicle=vehicle).active is True
+    assert Vehicle.objects.filter(pk=vehicle.pk).exists()
+
+
+@pytest.mark.django_db
+def test_delete_removes_vehicle_when_last_association_is_removed(
+    first_user_client, first_user, vehicle_payload
+):
+    first_user_client.post(
+        reverse("vehicle-list-create"), vehicle_payload, format="json"
+    )
+    vehicle = Vehicle.objects.get(license_plate="1234 ABC")
+
+    response = first_user_client.delete(
+        reverse("vehicle-detail", kwargs={"license_plate": vehicle.license_plate})
+    )
+
+    assert response.status_code == 204
+    assert not VehicleUser.objects.filter(user=first_user, vehicle=vehicle).exists()
+    assert not Vehicle.objects.filter(pk=vehicle.pk).exists()
+
+
+@pytest.mark.django_db
+def test_delete_active_vehicle_activates_another_vehicle_for_same_user(
+    first_user_client, first_user, vehicle_payload
+):
+    first_user_client.post(
+        reverse("vehicle-list-create"), vehicle_payload, format="json"
+    )
+    first_user_client.post(
+        reverse("vehicle-list-create"),
+        {"license_plate": "9999 ZZZ", "brand": "Volvo", "model": "EX30"},
+        format="json",
     )
 
     response = first_user_client.delete(
         reverse("vehicle-detail", kwargs={"license_plate": "1234 ABC"})
     )
 
-    assert response.status_code == 405
-    assert Vehicle.objects.filter(license_plate="1234 ABC").exists()
+    assert response.status_code == 204
+    remaining_link = VehicleUser.objects.get(
+        user=first_user,
+        vehicle__license_plate="9999 ZZZ",
+    )
+    assert remaining_link.active is True
+    assert VehicleUser.objects.filter(user=first_user, active=True).count() == 1
+    assert not Vehicle.objects.filter(license_plate="1234 ABC").exists()
+
+
+@pytest.mark.django_db
+def test_user_cannot_delete_vehicle_not_associated_with_their_account(
+    first_user_client, second_user
+):
+    vehicle = Vehicle.objects.create(license_plate="8888 YYY", brand="Kia", model="EV6")
+    VehicleUser.objects.create(user=second_user, vehicle=vehicle, active=True)
+
+    response = first_user_client.delete(
+        reverse("vehicle-detail", kwargs={"license_plate": vehicle.license_plate})
+    )
+
+    assert response.status_code == 404
+    assert Vehicle.objects.filter(pk=vehicle.pk).exists()
+    assert VehicleUser.objects.get(user=second_user, vehicle=vehicle).active is True
 
 
 @pytest.mark.django_db
