@@ -181,15 +181,14 @@ INSTALLED_APPS += ["rest_framework_gis", "apps.stations"]
 # Client IDs de Google aceptados para el login (separados por comas en el .env)
 GOOGLE_CLIENT_IDS = env.list("GOOGLE_CLIENT_ID", default=[])
 
+# Static data ingestion toggle on server startup
+SYNC_STATIC_DATA_ON_STARTUP = env.bool("SYNC_STATIC_DATA_ON_STARTUP", default=False)
 # Keys for external APIs (from .env)
-REVE_API_USER = env("REVE_API_USER", default="")
-REVE_API_KEY = env("REVE_API_KEY", default="")
+REVE_API_TOKEN = env("REVE_API_TOKEN", default="")
 BICING_API_TOKEN = env("BICING_API_TOKEN", default="")
 
 
 # Celery: periodic tasks
-# T1: Charging stations
-# T2: Bike stations
 CELERY_BEAT_SCHEDULE = {
     'dynamic-charging-points-t1': {
         'task': 'apps.stations.tasks.update_dynamic_charging_points',

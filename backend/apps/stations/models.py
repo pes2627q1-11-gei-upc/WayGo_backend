@@ -90,3 +90,17 @@ class Compatibility(models.Model):
         # Prevent duplicate compatibility entries
         # unique_together = ('charger_type', 'vehicle_type')
         pass
+
+
+class IngestionLog(models.Model):
+    class FeedType(models.TextChoices):
+        BICING_STATIC = "bicing_static", "Bicing Static"
+        AMBICI_STATIC = "ambici_static", "AMBici Static"
+        CHARGING_STATIC = "charging_static", "Charging Static"
+
+    feed = models.CharField(max_length=32, choices=FeedType.choices, unique=True)
+    last_synced_at = models.DateTimeField()
+    records_processed = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f"{self.get_feed_display()} ({self.last_synced_at.isoformat()})"

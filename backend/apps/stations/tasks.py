@@ -1,10 +1,11 @@
+from django.core import cache
 import requests
 import logging
 from celery import shared_task, group
 from django.contrib.gis.geos import Point
 
 from django.conf import settings
-from .models import ChargingPoint, BikeStation, Charger, ChargerType
+from .models import ChargingPoint, BikeStation, Charger, ChargerType, IngestionLog
 from datetime import datetime, timezone as dt_timezone
 from django.db import transaction
 
@@ -50,6 +51,9 @@ def fetch_static_bicing(self):
     # API 2: Fetch and create base BikeStation models for Bicing
     url = "https://opendata-ajuntament.barcelona.cat/data/dataset/bd2462df-6e1e-4e37-8205-a4b8e7313b84/resource/f60e9291-5aaa-417d-9b91-612a9de800aa/download"
     
+    sync_started_at = dt_timezone.now()
+    log = IngestionLog.objects.filter(feed=IngestionLog.FeedType.BICING_STATIC).first()
+    since_ts = log.last_synced_at if log else None
 
     headers = {"Authorization": settings.BICING_API_TOKEN}
     
@@ -126,8 +130,10 @@ def fetch_static_ambici(self):
 
 @shared_task
 def trigger_all_static_builds(self):
+    lock_acquired = cache.add("lock:trigger_all_static_builds", "true", timeout=300)
+    if not lock_acquired:
+        return "Skipped: static build already queued or running."
     """Wrapper to run all static builds in parallel."""
-    # group() executes these tasks concurrently in the background
     task_group = group(
         fetch_static_charging_points.s(),
         fetch_static_bicing.s(),
