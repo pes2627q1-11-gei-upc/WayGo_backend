@@ -22,6 +22,32 @@ services:
       timeout: 3s
       retries: 10
 
+  openev:
+    image: ghcr.io/open-ev-data/ev-server:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: /app/vehicles.db
+      PORT: 8080
+      HOST: 0.0.0.0
+      RUST_LOG: info
+    expose:
+      - "8080"
+    entrypoint: >-
+      sh -c "
+      echo 'Getting latest OpenEV Data release...' &&
+      LATEST_VERSION=$$(curl -sL https://api.github.com/repos/open-ev-data/open-ev-data-dataset/releases/latest | grep '\"tag_name\":' | cut -d'\"' -f4) &&
+      test -n \"$$LATEST_VERSION\" &&
+      DOWNLOAD_URL=\"https://github.com/open-ev-data/open-ev-data-dataset/releases/download/$$LATEST_VERSION/open-ev-data-$$LATEST_VERSION.db\" &&
+      curl -fSL -o /app/vehicles.db \"$$DOWNLOAD_URL\" &&
+      exec /app/ev-server
+      "
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
   backend:
     build:
       context: .
@@ -29,10 +55,14 @@ services:
         REQUIREMENTS: dev
     restart: unless-stopped
     env_file: ../.env
+    environment:
+      OPEN_EV_DATA_API_URL: http://openev:8080
     depends_on:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      openev:
         condition: service_healthy
     ports:
       - "8080:8080"
