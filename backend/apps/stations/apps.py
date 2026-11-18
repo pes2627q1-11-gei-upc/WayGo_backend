@@ -1,6 +1,7 @@
-from django.apps import AppConfig
-import sys
 import os
+import sys
+
+from django.apps import AppConfig
 from django.conf import settings
 
 

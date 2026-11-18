@@ -1,13 +1,15 @@
-from django.core.cache import cache
-import requests
 import logging
-from celery import shared_task, group
-from django.contrib.gis.geos import Point
+from datetime import datetime
+from datetime import timezone as dt_timezone
 
+import requests
+from celery import group, shared_task
 from django.conf import settings
-from .models import ChargingPoint, BikeStation, Charger, ChargerType, IngestionLog
-from datetime import datetime, timezone as dt_timezone
+from django.contrib.gis.geos import Point
+from django.core.cache import cache
 from django.db import transaction
+
+from .models import BikeStation, Charger, ChargerType, ChargingPoint, IngestionLog
 
 logger = logging.getLogger(__name__)
 
@@ -226,6 +228,9 @@ def fetch_static_charging_points(
     response.raise_for_status()
     payload = response.json()
 
+    page_processed = 0
+    new_total = total_processed + page_processed
+
     if not payload:
         if sync_started_at:
             IngestionLog.objects.update_or_create(
@@ -240,13 +245,10 @@ def fetch_static_charging_points(
         )
         return {"pages_fetched": page - 1, "total_processed": total_processed}
 
-    page_processed = 0
     with transaction.atomic():
         for item in payload:
             if parse_ocpi_charging_point(item):
                 page_processed += 1
-
-    new_total = total_processed + page_processed
 
     if len(payload) == page_size:
         fetch_static_charging_points.delay(
@@ -291,8 +293,8 @@ def fetch_static_bicing(self):
     url = "https://opendata-ajuntament.barcelona.cat/data/dataset/bd2462df-6e1e-4e37-8205-a4b8e7313b84/resource/f60e9291-5aaa-417d-9b91-612a9de800aa/download"
 
     sync_started_at = datetime.now(tz=dt_timezone.utc)
-    log = IngestionLog.objects.filter(feed=IngestionLog.FeedType.BICING_STATIC).first()
-    since_ts = log.last_synced_at if log else None
+    # log = IngestionLog.objects.filter(feed=IngestionLog.FeedType.BICING_STATIC).first()
+    # since_ts = log.last_synced_at if log else None
 
     headers = {"Authorization": settings.BICING_API_TOKEN}
 
@@ -365,6 +367,15 @@ def fetch_static_bicing(self):
             )
 
             processed_count += 1
+
+    if sync_started_at:
+                IngestionLog.objects.update_or_create(
+                    feed=IngestionLog.FeedType.BICING_STATIC,
+                    defaults={
+                        "last_synced_at": sync_started_at,
+                        "records_processed": processed_count,
+                    },
+                )
 
     return f"Static Bicing sync complete: {processed_count} stations processed."
 

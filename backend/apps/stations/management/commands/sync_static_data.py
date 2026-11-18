@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.core.management.base import BaseCommand
+
 from apps.stations.tasks import trigger_all_static_builds
 
 
