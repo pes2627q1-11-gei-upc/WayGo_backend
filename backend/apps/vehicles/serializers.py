@@ -11,18 +11,19 @@ class VehicleSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
     charger_types = serializers.ListField(
         child=serializers.ChoiceField(choices=CHARGER_TYPE_CHOICES),
-        required=False,
-        allow_empty=True,
+        required=True,
+        allow_empty=False,
+        min_length=1,
         max_length=2,
     )
     max_ac_power_kw = serializers.DecimalField(
-        max_digits=7, decimal_places=2, required=False, allow_null=True, default=0
+        max_digits=7, decimal_places=2, required=True, allow_null=False
     )
     max_dc_power_kw = serializers.DecimalField(
-        max_digits=7, decimal_places=2, required=False, allow_null=True, default=0
+        max_digits=7, decimal_places=2, required=True, allow_null=False
     )
     battery_capacity_kwh = serializers.DecimalField(
-        max_digits=7, decimal_places=2, required=False, allow_null=True, default=0
+        max_digits=7, decimal_places=2, required=True, allow_null=False
     )
 
     class Meta:
