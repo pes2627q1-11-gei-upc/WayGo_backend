@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.validators import MaxLengthValidator, MinLengthValidator
 from django.db import models
 from django.db.models import Q
 
@@ -21,7 +22,11 @@ class Vehicle(models.Model):
     image_url = models.URLField(
         db_column="image_source_url", max_length=1000, blank=True, null=True
     )
-    charger_types = models.JSONField(default=list, blank=True)
+    charger_types = models.JSONField(
+        default=list,
+        blank=False,
+        validators=[MinLengthValidator(1), MaxLengthValidator(2)],
+    )
     max_ac_power_kw = models.DecimalField(
         max_digits=7, decimal_places=2, blank=True, null=True, default=0
     )
