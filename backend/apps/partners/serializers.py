@@ -1,0 +1,33 @@
+from rest_framework import serializers
+
+from apps.stations.models import BikeStation
+
+
+class NearbyMobilityPointSerializer(serializers.Serializer):
+    def to_representation(self, instance):
+        if isinstance(instance, BikeStation):
+            return {
+                "type": "bike_station",
+                "point_id": instance.point_id,
+                "name": instance.name,
+                "address": instance.address,
+                "distance_meters": instance.distance.m,
+                "maps_url": "todo",  # TODO Generate map url
+                "available_electric_bikes": instance.available_electric_bikes,
+                "available_mechanical_bikes": instance.available_mechanical_bikes,
+                "available_slots": instance.available_slots,
+                "system": instance.system,
+            }
+        else:
+            return {
+                "type": "charging_point",
+                "point_id": instance.point_id,
+                "name": instance.name,
+                "address": instance.address,
+                "distance_meters": instance.distance.m,
+                "maps_url": "todo",  # TODO Generate map url
+                "number_of_chargers": instance.number_of_chargers,
+                "status": instance.status,
+                "speed_category": instance.speed_category,
+                "current_type": instance.current_type,
+            }
