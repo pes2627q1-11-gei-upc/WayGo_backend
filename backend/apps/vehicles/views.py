@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 
 from apps.users.permissions import IsRegisteredUser
 
-from .models import Vehicle, VehicleUser
+from .models import CHARGER_TYPE_CHOICES, Vehicle, VehicleUser
 from .serializers import VehicleSelectionSerializer, VehicleSerializer
 from .services import get_makes_catalog
 
@@ -142,3 +142,17 @@ class VehicleMakesView(APIView):
     )
     def get(self, request):
         return Response(get_makes_catalog())
+
+
+class VehicleChargerTypesView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="List supported vehicle charger types",
+        responses={200: OpenApiResponse(description="Charger type values and labels")},
+        tags=["Vehicles"],
+    )
+    def get(self, request):
+        return Response(
+            [{"value": value, "label": label} for value, label in CHARGER_TYPE_CHOICES]
+        )
