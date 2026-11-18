@@ -23,11 +23,13 @@ CATALONIA_BBOX = {
     "max_lat": 42.90,
 }
 
+
 def is_in_catalonia(lon: float, lat: float) -> bool:
     return (
         CATALONIA_BBOX["min_lon"] <= lon <= CATALONIA_BBOX["max_lon"]
         and CATALONIA_BBOX["min_lat"] <= lat <= CATALONIA_BBOX["max_lat"]
     )
+
 
 def _as_list(value) -> list:
     """Safely normalizes OCPI fields that may arrive as a single dict or a list of dicts."""
@@ -37,6 +39,7 @@ def _as_list(value) -> list:
         return [value]
     return []
 
+
 def _format_schedule(opening_times: dict | None) -> str:
     if not opening_times:
         return "-"
@@ -45,8 +48,11 @@ def _format_schedule(opening_times: dict | None) -> str:
     hours = opening_times.get("regular_hours") or []
     if hours:
         first = hours[0]
-        return f"{first.get('period_begin', '00:00')}-{first.get('period_end', '23:59')}"
+        return (
+            f"{first.get('period_begin', '00:00')}-{first.get('period_end', '23:59')}"
+        )
     return "-"
+
 
 def parse_ocpi_charging_point(raw_item: dict) -> bool:
     raw_id = raw_item.get("id")
@@ -61,7 +67,9 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
         return False
 
     if not is_in_catalonia(lon, lat):
-        logger.warning(f"Skipping ChargingPoint {raw_id}: outside Catalonia ({lon}, {lat}).")
+        logger.warning(
+            f"Skipping ChargingPoint {raw_id}: outside Catalonia ({lon}, {lat})."
+        )
         return False
 
     evses = _as_list(raw_item.get("evses", []))
@@ -70,7 +78,9 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
         evse_uid = str(evse.get("evse_id") or evse.get("id") or "").strip()
         connectors = _as_list(evse.get("connectors", []))
         if not evse_uid or not connectors:
-            logger.warning(f"Skipping EVSE {evse_uid} for ChargingPoint {raw_id}: missing ID or connectors.")
+            logger.warning(
+                f"Skipping EVSE {evse_uid} for ChargingPoint {raw_id}: missing ID or connectors."
+            )
             continue
 
         for idx, conn in enumerate(connectors):
@@ -78,9 +88,11 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
                 raw_watts = float(conn.get("max_electric_power") or 0)
             except (TypeError, ValueError):
                 raw_watts = 0.0
-            
+
             if raw_watts <= 0:
-                logger.warning(f"Skipping Connector {idx} for EVSE {evse_uid}: invalid max_electric_power.")
+                logger.warning(
+                    f"Skipping Connector {idx} for EVSE {evse_uid}: invalid max_electric_power."
+                )
                 continue
             power_kw = raw_watts / 1000.0
 
@@ -89,12 +101,14 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
             current = "DC" if power_type.startswith("DC") else "AC"
 
             charger_uid = evse_uid if len(connectors) == 1 else f"{evse_uid}_{idx + 1}"
-            parsed_chargers.append({
-                "charger_id": f"ev_chg_{charger_uid}",
-                "standard": standard,
-                "power": round(power_kw, 2),
-                "current": current,
-            })
+            parsed_chargers.append(
+                {
+                    "charger_id": f"ev_chg_{charger_uid}",
+                    "standard": standard,
+                    "power": round(power_kw, 2),
+                    "current": current,
+                }
+            )
 
     if not parsed_chargers:
         logger.warning(f"Skipping ChargingPoint {raw_id}: no valid chargers found.")
@@ -131,12 +145,12 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
     point_id = f"ev_{str(raw_id).strip()}"
 
     defaults = {
-    "name": name,
-    "address": full_address,
-    "location": Point(lon, lat, srid=4326),
-    "number_of_chargers": len(parsed_chargers),
-    "speed_category": speed_category,
-    "current_type": current_type,
+        "name": name,
+        "address": full_address,
+        "location": Point(lon, lat, srid=4326),
+        "number_of_chargers": len(parsed_chargers),
+        "speed_category": speed_category,
+        "current_type": current_type,
     }
 
     # Initialize status before INSERT without overwriting live status on existing stations
@@ -171,24 +185,33 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
 
 
 @shared_task(
-    bind=True, 
+    bind=True,
     # Automatically retry if the API is down or times out
-    autoretry_for=(requests.exceptions.RequestException,), 
-    retry_backoff=True, # Exponential backoff (retries after 1s, 2s, 4s...)
+    autoretry_for=(requests.exceptions.RequestException,),
+    retry_backoff=True,  # Exponential backoff (retries after 1s, 2s, 4s...)
     max_retries=3,
-    rate_limit="5/s"
+    rate_limit="5/s",
 )
-def fetch_static_charging_points(self, page : int = 1, page_size : int = 100, total_processed : int = 0, date_from : str | None = None, sync_started_at : str | None = None):
+def fetch_static_charging_points(
+    self,
+    page: int = 1,
+    page_size: int = 100,
+    total_processed: int = 0,
+    date_from: str | None = None,
+    sync_started_at: str | None = None,
+):
     # API 1: Fetch and create base ChargingPoint and Charger models
-    url_base = "https://www.mapareve.es/api/external/v1/locations?" 
+    url_base = "https://www.mapareve.es/api/external/v1/locations?"
 
     if page == 1:
         logger.info(f"Starting static EV sync with page_size={page_size}.")
         sync_started_at = datetime.now(tz=dt_timezone.utc).isoformat()
-        log = IngestionLog.objects.filter(feed=IngestionLog.FeedType.CHARGING_STATIC).first()
+        log = IngestionLog.objects.filter(
+            feed=IngestionLog.FeedType.CHARGING_STATIC
+        ).first()
         if log and log.last_synced_at:
             date_from = log.last_synced_at.strftime("%Y-%m-%dT%H:%M:%SZ")
-    
+
     params = {
         "only_dynamic_info": "false",
         "page": page,
@@ -207,9 +230,14 @@ def fetch_static_charging_points(self, page : int = 1, page_size : int = 100, to
         if sync_started_at:
             IngestionLog.objects.update_or_create(
                 feed=IngestionLog.FeedType.CHARGING_STATIC,
-                defaults={"last_synced_at": sync_started_at, "records_processed": new_total,},
+                defaults={
+                    "last_synced_at": sync_started_at,
+                    "records_processed": new_total,
+                },
             )
-        logger.info(f"Static EV sync complete at page {page}. Total saved: {total_processed}.")
+        logger.info(
+            f"Static EV sync complete at page {page}. Total saved: {total_processed}."
+        )
         return {"pages_fetched": page - 1, "total_processed": total_processed}
 
     page_processed = 0
@@ -222,40 +250,52 @@ def fetch_static_charging_points(self, page : int = 1, page_size : int = 100, to
 
     if len(payload) == page_size:
         fetch_static_charging_points.delay(
-        page=page + 1,
-        page_size=page_size,
-        total_processed=new_total,
-        sync_started_at=sync_started_at,
-        date_from=date_from,
-    )
+            page=page + 1,
+            page_size=page_size,
+            total_processed=new_total,
+            sync_started_at=sync_started_at,
+            date_from=date_from,
+        )
     else:
-        logger.info(f"Static EV sync complete at partial page {page}. Total saved: {new_total}.")
+        logger.info(
+            f"Static EV sync complete at partial page {page}. Total saved: {new_total}."
+        )
         if sync_started_at:
             IngestionLog.objects.update_or_create(
                 feed=IngestionLog.FeedType.CHARGING_STATIC,
-                defaults={"last_synced_at": sync_started_at, "records_processed": new_total,},
+                defaults={
+                    "last_synced_at": sync_started_at,
+                    "records_processed": new_total,
+                },
             )
-        logger.info(f"Static EV sync complete at partial page {page}. Total saved: {new_total}.")
-    
-    return {"page": page, "page_processed": page_processed, "total_processed": new_total}
+        logger.info(
+            f"Static EV sync complete at partial page {page}. Total saved: {new_total}."
+        )
+
+    return {
+        "page": page,
+        "page_processed": page_processed,
+        "total_processed": new_total,
+    }
+
 
 @shared_task(
-    bind=True, 
+    bind=True,
     # Automatically retry if the API is down or times out
-    autoretry_for=(requests.exceptions.RequestException,), 
-    retry_backoff=True, # Exponential backoff (retries after 1s, 2s, 4s...)
-    max_retries=3
+    autoretry_for=(requests.exceptions.RequestException,),
+    retry_backoff=True,  # Exponential backoff (retries after 1s, 2s, 4s...)
+    max_retries=3,
 )
 def fetch_static_bicing(self):
     # API 2: Fetch and create base BikeStation models for Bicing
     url = "https://opendata-ajuntament.barcelona.cat/data/dataset/bd2462df-6e1e-4e37-8205-a4b8e7313b84/resource/f60e9291-5aaa-417d-9b91-612a9de800aa/download"
-    
+
     sync_started_at = datetime.now(tz=dt_timezone.utc)
     log = IngestionLog.objects.filter(feed=IngestionLog.FeedType.BICING_STATIC).first()
     since_ts = log.last_synced_at if log else None
 
     headers = {"Authorization": settings.BICING_API_TOKEN}
-    
+
     response = requests.get(url, headers=headers, timeout=15)
     response.raise_for_status()
     payload = response.json()
@@ -282,12 +322,16 @@ def fetch_static_bicing(self):
                 lat = float(item.get("lat"))
                 capacity = int(item.get("capacity", 0))
             except (TypeError, ValueError):
-                logger.warning(f"Skipping Bicing station {raw_id}: invalid numeric fields.")
+                logger.warning(
+                    f"Skipping Bicing station {raw_id}: invalid numeric fields."
+                )
                 continue
 
             # Enforce RT2: coordinates must be in Catalonia[cite: 49]
             if not is_in_catalonia(lon, lat):
-                logger.debug(f"Skipping Bicing station {raw_id}: outside Catalonia ({lon}, {lat}).")
+                logger.debug(
+                    f"Skipping Bicing station {raw_id}: outside Catalonia ({lon}, {lat})."
+                )
                 continue
 
             point_id = f"bicing_{raw_id}"
@@ -305,13 +349,15 @@ def fetch_static_bicing(self):
 
             # Add initial dynamic values BEFORE inserting a brand-new station
             if not BikeStation.objects.filter(point_id=point_id).exists():
-                defaults.update({
-                    "available_electric_bikes": 0,
-                    "available_mechanical_bikes": 0,
-                    "available_slots": 0,
-                    "operational": True,
-                    "last_updated": feed_updated_at,
-                })
+                defaults.update(
+                    {
+                        "available_electric_bikes": 0,
+                        "available_mechanical_bikes": 0,
+                        "available_slots": 0,
+                        "operational": True,
+                        "last_updated": feed_updated_at,
+                    }
+                )
 
             BikeStation.objects.update_or_create(
                 point_id=point_id,
@@ -322,10 +368,12 @@ def fetch_static_bicing(self):
 
     return f"Static Bicing sync complete: {processed_count} stations processed."
 
+
 @shared_task
 def fetch_static_ambici(self):
     # API 3: Fetch and create base BikeStation models for AMBici
     pass
+
 
 @shared_task
 def trigger_all_static_builds(self):
@@ -336,7 +384,7 @@ def trigger_all_static_builds(self):
     task_group = group(
         fetch_static_charging_points.s(),
         fetch_static_bicing.s(),
-        fetch_static_ambici.s()
+        fetch_static_ambici.s(),
     )
     task_group.apply_async()
 
@@ -345,17 +393,19 @@ def trigger_all_static_builds(self):
 # 2. DYNAMIC TASKS (Run frequently)
 # ==========================================
 
+
 @shared_task
 def update_dynamic_charging_points(self):
     # API 4: Fetch real-time status (OPEN/CLOSE) and update existing ChargingPoints
     pass
 
+
 @shared_task(
-    bind=True, 
+    bind=True,
     # Automatically retry if the API is down or times out
-    autoretry_for=(requests.exceptions.RequestException,), 
-    retry_backoff=True, # Exponential backoff (retries after 1s, 2s, 4s...)
-    max_retries=3
+    autoretry_for=(requests.exceptions.RequestException,),
+    retry_backoff=True,  # Exponential backoff (retries after 1s, 2s, 4s...)
+    max_retries=3,
 )
 def update_dynamic_bicing(self):
     # API 5: Fetch available bikes/slots and update existing Bicing stations
@@ -390,7 +440,9 @@ def update_dynamic_bicing(self):
                 ebike = int(bike_types.get("ebike", 0))
                 slots = int(item.get("num_docks_available", 0))
             except (TypeError, ValueError):
-                logger.warning(f"Skipping Bicing dynamic update for {raw_id}: invalid counts.")
+                logger.warning(
+                    f"Skipping Bicing dynamic update for {raw_id}: invalid counts."
+                )
                 continue
 
             # GBFS status is "IN_SERVICE", "PLANNED", "MAINTENANCE", or "END_OF_LIFE"
@@ -407,6 +459,7 @@ def update_dynamic_bicing(self):
             updated_count += rows
 
     return f"Dynamic Bicing sync complete: {updated_count} stations updated."
+
 
 @shared_task
 def update_dynamic_ambici(self):

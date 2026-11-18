@@ -18,4 +18,6 @@ class Command(BaseCommand):
             trigger_all_static_builds.delay()
             self.stdout.write(self.style.SUCCESS("Static data ingestion tasks queued."))
         else:
-            self.stdout.write("Skipping static data sync (SYNC_STATIC_DATA_ON_STARTUP is False).")
+            self.stdout.write(
+                "Skipping static data sync (SYNC_STATIC_DATA_ON_STARTUP is False)."
+            )
