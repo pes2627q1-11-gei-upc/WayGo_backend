@@ -1,4 +1,5 @@
 from django.urls import path
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.users.views import (
     CurrentUserView,
@@ -22,4 +23,5 @@ urlpatterns = [
     path("me/", CurrentUserView.as_view(), name="me"),
     path("verify-email/", VerifyEmailView.as_view(), name="verify-email"),
     path("resend-code/", ResendCodeView.as_view(), name="resend-code"),
+    path("token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
 ]

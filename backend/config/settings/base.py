@@ -124,11 +124,20 @@ SPECTACULAR_SETTINGS = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 
 
 # Email: SMTP/SES in production; dev.py overrides it to print to the console.
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend"
+)
+EMAIL_HOST = env("EMAIL_HOST", default="smtp-relay.brevo.com")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="WayGo <no-reply@waygo.app>")
 
 
@@ -178,6 +187,9 @@ AUTH_USER_MODEL = "users.User"
 INSTALLED_APPS += ["apps.users.apps.UsersConfig"]
 
 INSTALLED_APPS += ["rest_framework_gis", "apps.stations"]
+INSTALLED_APPS += ["apps.vehicles"]
+# OpenEV Data is reachable by service name from containers in docker-compose.
+OPEN_EV_DATA_API_URL = env("OPEN_EV_DATA_API_URL", default="http://openev:8080")
 # Client IDs de Google aceptados para el login (separados por comas en el .env)
 GOOGLE_CLIENT_IDS = env.list("GOOGLE_CLIENT_ID", default=[])
 
