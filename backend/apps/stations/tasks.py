@@ -369,13 +369,13 @@ def fetch_static_bicing(self):
             processed_count += 1
 
     if sync_started_at:
-                IngestionLog.objects.update_or_create(
-                    feed=IngestionLog.FeedType.BICING_STATIC,
-                    defaults={
-                        "last_synced_at": sync_started_at,
-                        "records_processed": processed_count,
-                    },
-                )
+        IngestionLog.objects.update_or_create(
+            feed=IngestionLog.FeedType.BICING_STATIC,
+            defaults={
+                "last_synced_at": sync_started_at,
+                "records_processed": processed_count,
+            },
+        )
 
     return f"Static Bicing sync complete: {processed_count} stations processed."
 
