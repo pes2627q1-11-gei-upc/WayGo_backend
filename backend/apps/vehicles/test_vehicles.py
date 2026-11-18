@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 import pytest
 from django.db import IntegrityError, transaction
 from django.urls import reverse
@@ -81,9 +79,9 @@ def test_register_vehicle_normalizes_plate_and_links_current_user(
         "image_url": TESLA_LOGO_URL,
         "active": True,
         "charger_types": [],
-        "max_ac_power_kw": Decimal("0.00"),
-        "max_dc_power_kw": Decimal("0.00"),
-        "battery_capacity_kwh": Decimal("0.00"),
+        "max_ac_power_kw": "0.00",
+        "max_dc_power_kw": "0.00",
+        "battery_capacity_kwh": "0.00",
     }
     vehicle = Vehicle.objects.get(license_plate="1234 ABC")
     assert list(vehicle.users.all()) == [first_user]
@@ -309,9 +307,9 @@ def test_register_vehicle_accepts_two_chargers_and_manual_specs(
 
     assert response.status_code == 201
     assert response.data["charger_types"] == ["type_2", "ccs_combo_2"]
-    assert response.data["max_ac_power_kw"] == Decimal("11.00")
-    assert response.data["max_dc_power_kw"] == Decimal("170.00")
-    assert response.data["battery_capacity_kwh"] == Decimal("75.00")
+    assert response.data["max_ac_power_kw"] == "11.00"
+    assert response.data["max_dc_power_kw"] == "170.00"
+    assert response.data["battery_capacity_kwh"] == "75.00"
 
 
 @pytest.mark.django_db
@@ -364,7 +362,12 @@ def test_brand_logo_lookup_normalizes_brand_and_returns_none_if_missing(monkeypa
             "image": {"optimized": "https://logos.example/mercedes.png"},
         }
     ]
-    monkeypatch.setattr(services.cache, "get", lambda key: logos)
+
+    class TestCache:
+        def get(self, key):
+            return logos
+
+    monkeypatch.setattr(services, "cache", TestCache())
 
     assert services.get_brand_logo_url("Mercedes Benz") == (
         "https://logos.example/mercedes.png"
