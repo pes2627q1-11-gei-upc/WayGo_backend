@@ -72,6 +72,7 @@ services:
     volumes:
       - .:/usr/src/app
       - media_data:/usr/src/app/media
+      # Mount a service account file here when configuring local FCM credentials.
       # - ./firebase-credentials.json:/run/secrets/firebase.json:ro
 
   celery_worker:
@@ -89,6 +90,7 @@ services:
     command: celery -A config worker -l info
     volumes:
       - .:/usr/src/app
+      - ./firebase-credentials.json:/run/secrets/firebase.json:ro
 
   celery_beat:
     build:

@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.db import transaction
 
 from .models import BikeStation, Charger, ChargerType, ChargingPoint, IngestionLog
+from .availability import notify_available_point
 
 logger = logging.getLogger(__name__)
 
@@ -460,14 +461,34 @@ def update_dynamic_bicing(self):
             is_operational = item.get("status") == "IN_SERVICE"
             point_id = f"bicing_{raw_id}"
 
-            rows = BikeStation.objects.filter(point_id=point_id).update(
-                available_mechanical_bikes=mechanical,
-                available_electric_bikes=ebike,
-                available_slots=slots,
-                operational=is_operational,
-                last_updated=feed_updated_at,
+            station = BikeStation.objects.filter(point_id=point_id).first()
+            if station is None:
+                continue
+            was_empty = (
+                station.available_mechanical_bikes + station.available_electric_bikes
+                == 0
             )
-            updated_count += rows
+            station.available_mechanical_bikes = mechanical
+            station.available_electric_bikes = ebike
+            station.available_slots = slots
+            station.operational = is_operational
+            station.last_updated = feed_updated_at
+            station.save(
+                update_fields=[
+                    "available_mechanical_bikes",
+                    "available_electric_bikes",
+                    "available_slots",
+                    "operational",
+                    "last_updated",
+                ]
+            )
+            updated_count += 1
+            if was_empty and (mechanical + ebike) > 0:
+                transaction.on_commit(
+                    lambda pid=point_id: notify_available_point.delay(
+                        "bike", pid
+                    )
+                )
 
     return f"Dynamic Bicing sync complete: {updated_count} stations updated."
 
