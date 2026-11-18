@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from apps.partners.utils import build_maps_url
 from apps.stations.models import BikeStation
 
 
@@ -12,7 +13,7 @@ class NearbyMobilityPointSerializer(serializers.Serializer):
                 "name": instance.name,
                 "address": instance.address,
                 "distance_meters": instance.distance.m,
-                "maps_url": "todo",  # TODO Generate map url
+                "maps_url": build_maps_url(instance.location.y, instance.location.x),
                 "available_electric_bikes": instance.available_electric_bikes,
                 "available_mechanical_bikes": instance.available_mechanical_bikes,
                 "available_slots": instance.available_slots,
@@ -25,7 +26,7 @@ class NearbyMobilityPointSerializer(serializers.Serializer):
                 "name": instance.name,
                 "address": instance.address,
                 "distance_meters": instance.distance.m,
-                "maps_url": "todo",  # TODO Generate map url
+                "maps_url": build_maps_url(instance.location.y, instance.location.x),
                 "number_of_chargers": instance.number_of_chargers,
                 "status": instance.status,
                 "speed_category": instance.speed_category,
