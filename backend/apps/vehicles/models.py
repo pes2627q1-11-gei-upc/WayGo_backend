@@ -2,7 +2,6 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
-
 CHARGER_TYPE_CHOICES = (
     ("type_1", "Tipus 1"),
     ("type_2", "Tipus 2"),

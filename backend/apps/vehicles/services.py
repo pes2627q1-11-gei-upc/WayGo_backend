@@ -6,7 +6,6 @@ from django.conf import settings
 from django.core.cache import cache
 from rest_framework.exceptions import APIException
 
-
 LOGOS_DATA_URL = (
     "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/"
     "master/logos/data.json"

@@ -10,7 +10,6 @@ from apps.users.models import User
 from . import services
 from .models import Vehicle, VehicleUser
 
-
 TESLA_LOGO_URL = (
     "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/"
     "master/logos/optimized/tesla.png"
