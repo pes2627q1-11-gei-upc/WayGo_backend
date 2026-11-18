@@ -24,7 +24,46 @@ class Migration(migrations.Migration):
                 ("license_plate", models.CharField(max_length=15, unique=True)),
                 ("brand", models.CharField(max_length=100)),
                 ("model", models.CharField(max_length=100)),
-                ("image_url", models.URLField(blank=True, max_length=1000, null=True)),
+                (
+                    "image_url",
+                    models.URLField(
+                        blank=True,
+                        db_column="image_source_url",
+                        max_length=1000,
+                        null=True,
+                    ),
+                ),
+                ("charger_types", models.JSONField(blank=True, default=list)),
+                (
+                    "max_ac_power_kw",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        default=0,
+                        max_digits=7,
+                        null=True,
+                    ),
+                ),
+                (
+                    "max_dc_power_kw",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        default=0,
+                        max_digits=7,
+                        null=True,
+                    ),
+                ),
+                (
+                    "battery_capacity_kwh",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        default=0,
+                        max_digits=7,
+                        null=True,
+                    ),
+                ),
             ],
             options={"ordering": ["license_plate"]},
         ),
