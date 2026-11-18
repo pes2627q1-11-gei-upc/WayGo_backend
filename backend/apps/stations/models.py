@@ -32,7 +32,11 @@ class ChargingPoint(MobilityPoint):
         AC_DC = "AC/DC", _("AC/DC")
 
     number_of_chargers = models.IntegerField(default=1)
-    status = models.CharField(max_length=10, choices=Status.choices)
+    status = models.CharField(
+        max_length=10, 
+        choices=Status.choices,
+        default=Status.OPEN
+        )
     speed_category = models.CharField(max_length=20, choices=SpeedCategory.choices)
     current_type = models.CharField(max_length=10, choices=CurrentType.choices)
 

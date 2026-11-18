@@ -29,6 +29,17 @@ CATALONIA_BBOX = {
     "max_lat": 42.90,
 }
 
+OCPI_STATUS_MAP = {
+    "AVAILABLE": "AVAILABLE",
+    "CHARGING": "OCCUPIED",
+    "RESERVED": "RESERVED",
+    "OUTOFORDER": "OUT_OF_ORDER",
+    "INOPERATIVE": "OUT_OF_ORDER",
+    "PLANNED": "OUT_OF_ORDER",
+    "REMOVED": "OUT_OF_ORDER",
+    "UNKNOWN": "UNKNOWN",
+}
+
 
 def is_in_catalonia(lon: float, lat: float) -> bool:
     return (
@@ -80,6 +91,7 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
 
     evses = _as_list(raw_item.get("evses", []))
     parsed_chargers = []
+    station_has_available = False
     for evse in evses:
         evse_uid = str(evse.get("evse_id") or evse.get("id") or "").strip()
         connectors = _as_list(evse.get("connectors", []))
@@ -89,6 +101,10 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
             )
             continue
 
+        raw_status = str(evse.get("status") or "UNKNOWN").upper().strip()
+        initial_status = OCPI_STATUS_MAP.get(raw_status, Charger.Status.UNKNOWN)
+        evse_has_valid_charger = False
+        
         for idx, conn in enumerate(connectors):
             try:
                 raw_watts = float(conn.get("max_electric_power") or 0)
@@ -101,6 +117,7 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
                 )
                 continue
             power_kw = raw_watts / 1000.0
+            evse_has_valid_connector = True
 
             standard = str(conn.get("standard") or "UNKNOWN").strip()
             power_type = str(conn.get("power_type") or "AC").upper()
@@ -113,8 +130,12 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
                     "standard": standard,
                     "power": round(power_kw, 2),
                     "current": current,
+                    "initial_status": initial_status,
                 }
             )
+
+            if evse_has_valid_connector and raw_status == "AVAILABLE":
+                station_has_available = True
 
     if not parsed_chargers:
         logger.warning(f"Skipping ChargingPoint {raw_id}: no valid chargers found.")
@@ -151,21 +172,24 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
     point_id = f"ev_{str(raw_id).strip()}"
 
     defaults = {
-        "name": name,
-        "address": full_address,
-        "location": Point(lon, lat, srid=4326),
-        "number_of_chargers": len(parsed_chargers),
-        "speed_category": speed_category,
-        "current_type": current_type,
-    }
+            "name": name,
+            "address": full_address,
+            "location": Point(lon, lat, srid=4326),
+            "number_of_chargers": len(parsed_chargers),
+            "speed_category": speed_category,
+            "current_type": current_type,
+        }
 
-    # Initialize status before INSERT without overwriting live status on existing stations
-    if not ChargingPoint.objects.filter(point_id=point_id).exists():
-        defaults["status"] = ChargingPoint.Status.OPEN
-
+    initial_status = (
+        ChargingPoint.Status.OPEN
+        if station_has_available
+        else ChargingPoint.Status.CLOSE
+    )
+    
     station, _ = ChargingPoint.objects.update_or_create(
         point_id=point_id,
         defaults=defaults,
+        create_defaults={**defaults, "status": initial_status},
     )
 
     active_charger_ids = [c["charger_id"] for c in parsed_chargers]
@@ -176,15 +200,17 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
             charger_id=c_data["standard"],
             defaults={"name": c_data["standard"]},
         )
+        charger_defaults = {
+            "charging_point": station,
+            "charger_type": c_type,
+            "power": c_data["power"],
+            "price": 0.0,
+            "schedule": schedule,
+        }
         Charger.objects.update_or_create(
             charger_id=c_data["charger_id"],
-            defaults={
-                "charging_point": station,
-                "charger_type": c_type,
-                "power": c_data["power"],
-                "price": 0.0,
-                "schedule": schedule,
-            },
+            defaults=charger_defaults,
+            create_defaults={**charger_defaults, "status": c_data["initial_status"]},
         )
 
     return True
@@ -484,17 +510,6 @@ def update_dynamic_charging_points(
             )
             cache.delete(DYNAMIC_LOCK_KEY)
             return {"pages_fetched": page - 1, "total_updated": total_updated}
-
-        OCPI_STATUS_MAP = {
-            "AVAILABLE": "AVAILABLE",
-            "CHARGING": "OCCUPIED",
-            "RESERVED": "RESERVED",
-            "OUTOFORDER": "OUT_OF_ORDER",
-            "INOPERATIVE": "OUT_OF_ORDER",
-            "PLANNED": "OUT_OF_ORDER",
-            "REMOVED": "OUT_OF_ORDER",
-            "UNKNOWN": "UNKNOWN",
-        }
 
         page_processed = 0
         now_ts = datetime.now(tz=dt_timezone.utc)
