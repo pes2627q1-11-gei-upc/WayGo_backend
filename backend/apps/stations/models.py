@@ -33,10 +33,8 @@ class ChargingPoint(MobilityPoint):
 
     number_of_chargers = models.IntegerField(default=1)
     status = models.CharField(
-        max_length=10, 
-        choices=Status.choices,
-        default=Status.OPEN
-        )
+        max_length=10, choices=Status.choices, default=Status.OPEN
+    )
     speed_category = models.CharField(max_length=20, choices=SpeedCategory.choices)
     current_type = models.CharField(max_length=10, choices=CurrentType.choices)
 

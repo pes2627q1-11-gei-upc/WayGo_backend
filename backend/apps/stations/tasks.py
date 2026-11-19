@@ -104,7 +104,7 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
         raw_status = str(evse.get("status") or "UNKNOWN").upper().strip()
         initial_status = OCPI_STATUS_MAP.get(raw_status, Charger.Status.UNKNOWN)
         evse_has_valid_charger = False
-        
+
         for idx, conn in enumerate(connectors):
             try:
                 raw_watts = float(conn.get("max_electric_power") or 0)
@@ -117,7 +117,7 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
                 )
                 continue
             power_kw = raw_watts / 1000.0
-            evse_has_valid_connector = True
+            evse_has_valid_charger = True
 
             standard = str(conn.get("standard") or "UNKNOWN").strip()
             power_type = str(conn.get("power_type") or "AC").upper()
@@ -134,7 +134,7 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
                 }
             )
 
-            if evse_has_valid_connector and raw_status == "AVAILABLE":
+            if evse_has_valid_charger and raw_status == "AVAILABLE":
                 station_has_available = True
 
     if not parsed_chargers:
@@ -172,20 +172,20 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
     point_id = f"ev_{str(raw_id).strip()}"
 
     defaults = {
-            "name": name,
-            "address": full_address,
-            "location": Point(lon, lat, srid=4326),
-            "number_of_chargers": len(parsed_chargers),
-            "speed_category": speed_category,
-            "current_type": current_type,
-        }
+        "name": name,
+        "address": full_address,
+        "location": Point(lon, lat, srid=4326),
+        "number_of_chargers": len(parsed_chargers),
+        "speed_category": speed_category,
+        "current_type": current_type,
+    }
 
     initial_status = (
         ChargingPoint.Status.OPEN
         if station_has_available
         else ChargingPoint.Status.CLOSE
     )
-    
+
     station, _ = ChargingPoint.objects.update_or_create(
         point_id=point_id,
         defaults=defaults,
@@ -266,7 +266,7 @@ def fetch_static_charging_points(
                 feed=IngestionLog.FeedType.CHARGING_STATIC,
                 defaults={
                     "last_synced_at": sync_started_at,
-                    "records_processed": new_total,
+                    "records_processed": total_processed,
                 },
             )
         logger.info(
@@ -454,7 +454,9 @@ def update_dynamic_charging_points(
     # API 4: Fetch real-time status (OPEN/CLOSE) and update existing ChargingPoints
     if page == 1:
         if not cache.add(DYNAMIC_LOCK_KEY, "locked", timeout=DYNAMIC_LOCK_TTL):
-            logger.info("Skipping dynamic EV sync: previous paginated chain is still running.")
+            logger.info(
+                "Skipping dynamic EV sync: previous paginated chain is still running."
+            )
             return {"status": "skipped_already_running"}
     try:
         url_base = "https://www.mapareve.es/api/external/v1/locations?"
@@ -474,7 +476,9 @@ def update_dynamic_charging_points(
                 date_from = (
                     st_log.last_synced_at.strftime("%Y-%m-%dT%H:%M:%SZ")
                     if (st_log and st_log.last_synced_at)
-                    else (sync_started_at - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    else (sync_started_at - timedelta(hours=24)).strftime(
+                        "%Y-%m-%dT%H:%M:%SZ"
+                    )
                 )
 
         params = {
@@ -490,19 +494,21 @@ def update_dynamic_charging_points(
         response = requests.get(url_base, headers=headers, params=params, timeout=30)
         if response.status_code == 429:
             cache.delete(DYNAMIC_LOCK_KEY)
-            logger.warning(f"REVE rate limit (429) hit on dynamic page {page} for date_from={date_from}.")
+            logger.warning(
+                f"REVE rate limit (429) hit on dynamic page {page} for date_from={date_from}."
+            )
             return {"status": "rate_limited", "page": page}
 
         response.raise_for_status()
         payload = response.json()
-        
+
         if not payload:
             if sync_started_at:
                 IngestionLog.objects.update_or_create(
                     feed=IngestionLog.FeedType.CHARGING_DYNAMIC,
                     defaults={
                         "last_synced_at": sync_started_at,
-                        "records_processed": new_total,
+                        "records_processed": total_updated,
                     },
                 )
             logger.info(
@@ -544,8 +550,9 @@ def update_dynamic_charging_points(
 
                     base_charger_id = f"ev_chg_{evse_uid}"
                     rows = Charger.objects.filter(
-                        Q(charger_id=base_charger_id) | Q(charger_id__startswith=f"{base_charger_id}_")
-                        ).update(status=mapped_status)
+                        Q(charger_id=base_charger_id)
+                        | Q(charger_id__startswith=f"{base_charger_id}_")
+                    ).update(status=mapped_status)
 
                     if rows > 0:
                         station_matched = True
@@ -557,7 +564,9 @@ def update_dynamic_charging_points(
                             if station_has_available
                             else ChargingPoint.Status.CLOSE
                         )
-                        ChargingPoint.objects.filter(point_id=point_id).update(status=new_status, last_updated=now_ts)
+                        ChargingPoint.objects.filter(point_id=point_id).update(
+                            status=new_status, last_updated=now_ts
+                        )
 
         new_total = total_updated + page_processed
 
@@ -592,7 +601,7 @@ def update_dynamic_charging_points(
             "page_processed": page_processed,
             "total_updated": new_total,
         }
-    
+
     except Exception:
         if self.request.retries >= self.max_retries:
             cache.delete(DYNAMIC_LOCK_KEY)
