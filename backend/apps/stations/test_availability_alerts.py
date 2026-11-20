@@ -9,7 +9,13 @@ from rest_framework.test import APIClient
 from apps.users.models import FirebaseInstallation, User
 
 from .availability import notify_available_point
-from .models import AvailabilityAlert, BikeStation, ChargingPoint
+from .models import (
+    AvailabilityAlert,
+    BikeStation,
+    Charger,
+    ChargerType,
+    ChargingPoint,
+)
 
 
 @pytest.fixture
@@ -160,6 +166,35 @@ def test_post_creates_charging_alert(client, charging_point, installation):
 
 
 @pytest.mark.django_db
+def test_post_immediately_dispatches_if_charger_is_available(
+    client, charging_point, installation, monkeypatch
+):
+    charger_type = ChargerType.objects.create(charger_id="type2", name="Type 2")
+    Charger.objects.create(
+        charger_id="ev_chg_EVSE-1",
+        charging_point=charging_point,
+        charger_type=charger_type,
+        power=22,
+        schedule="24/7",
+        status=Charger.Status.AVAILABLE,
+    )
+    dispatches = []
+    monkeypatch.setattr(
+        "apps.stations.alert_views.notify_available_point.delay",
+        lambda *args: dispatches.append(args),
+    )
+
+    response = client.post(
+        reverse("availability-alert-create"),
+        {"kind": "charging", "point_id": charging_point.point_id},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    assert dispatches == [(AvailabilityAlert.Kind.CHARGING, charging_point.point_id)]
+
+
+@pytest.mark.django_db
 def test_task_sends_fid_and_deactivates_alert_after_success(
     user, bike_station, installation, monkeypatch
 ):
@@ -219,3 +254,45 @@ def test_dynamic_bicing_dispatches_alert_when_station_goes_from_empty_to_availab
     bike_station.refresh_from_db()
     assert bike_station.available_mechanical_bikes == 2
     assert dispatches == [(AvailabilityAlert.Kind.BIKE, bike_station.point_id)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dynamic_charging_dispatches_alert_when_a_charger_becomes_available(
+    charging_point, monkeypatch
+):
+    from apps.stations import tasks
+
+    charger_type = ChargerType.objects.create(charger_id="type2", name="Type 2")
+    Charger.objects.create(
+        charger_id="ev_chg_EVSE-1",
+        charging_point=charging_point,
+        charger_type=charger_type,
+        power=22,
+        schedule="24/7",
+        status=Charger.Status.UNKNOWN,
+    )
+    response = Mock(status_code=200)
+    response.json.return_value = [
+        {
+            "id": "test_1",
+            "evses": [{"evse_id": "EVSE-1", "status": "AVAILABLE"}],
+        }
+    ]
+    response.raise_for_status.return_value = None
+    dispatches = []
+    monkeypatch.setattr(tasks.requests, "get", lambda *args, **kwargs: response)
+    monkeypatch.setattr(
+        tasks.notify_available_point,
+        "delay",
+        lambda *args: dispatches.append(args),
+    )
+
+    tasks.update_dynamic_charging_points.run()
+
+    charging_point.refresh_from_db()
+    charger = Charger.objects.get(charger_id="ev_chg_EVSE-1")
+    assert charger.status == Charger.Status.AVAILABLE
+    assert charging_point.status == ChargingPoint.Status.OPEN
+    assert dispatches == [
+        (AvailabilityAlert.Kind.CHARGING, charging_point.point_id)
+    ]

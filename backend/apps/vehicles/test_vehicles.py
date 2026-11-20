@@ -60,6 +60,10 @@ def vehicle_payload():
         "license_plate": " 1234 abc ",
         "brand": "Tesla",
         "model": "Model 3",
+        "charger_types": ["type_2"],
+        "max_ac_power_kw": 0,
+        "max_dc_power_kw": 0,
+        "battery_capacity_kwh": 0,
     }
 
 
@@ -78,7 +82,7 @@ def test_register_vehicle_normalizes_plate_and_links_current_user(
         "model": "Model 3",
         "image_url": TESLA_LOGO_URL,
         "active": True,
-        "charger_types": [],
+        "charger_types": ["type_2"],
         "max_ac_power_kw": "0.00",
         "max_dc_power_kw": "0.00",
         "battery_capacity_kwh": "0.00",
@@ -93,7 +97,12 @@ def test_register_same_vehicle_links_second_user_to_existing_vehicle(
 ):
     first_user_client.post(
         reverse("vehicle-list-create"),
-        {"license_plate": "9999 ZZZ", "brand": "Volvo", "model": "EX30"},
+        {
+            **vehicle_payload,
+            "license_plate": "9999 ZZZ",
+            "brand": "Volvo",
+            "model": "EX30",
+        },
         format="json",
     )
     first_response = first_user_client.post(
@@ -132,7 +141,12 @@ def test_first_vehicle_is_active_and_later_vehicle_is_inactive(
     )
     second_response = first_user_client.post(
         reverse("vehicle-list-create"),
-        {"license_plate": "9999 ZZZ", "brand": "Volvo", "model": "EX30"},
+        {
+            **vehicle_payload,
+            "license_plate": "9999 ZZZ",
+            "brand": "Volvo",
+            "model": "EX30",
+        },
         format="json",
     )
 
@@ -151,7 +165,12 @@ def test_selecting_another_vehicle_deactivates_the_previous_one(
     )
     first_user_client.post(
         reverse("vehicle-list-create"),
-        {"license_plate": "9999 ZZZ", "brand": "Volvo", "model": "EX30"},
+        {
+            **vehicle_payload,
+            "license_plate": "9999 ZZZ",
+            "brand": "Volvo",
+            "model": "EX30",
+        },
         format="json",
     )
 
@@ -179,7 +198,12 @@ def test_selecting_a_vehicle_keeps_other_users_selection_unchanged(
     )
     first_user_client.post(
         reverse("vehicle-list-create"),
-        {"license_plate": "9999 ZZZ", "brand": "Volvo", "model": "EX30"},
+        {
+            **vehicle_payload,
+            "license_plate": "9999 ZZZ",
+            "brand": "Volvo",
+            "model": "EX30",
+        },
         format="json",
     )
 
@@ -313,7 +337,7 @@ def test_register_vehicle_accepts_two_chargers_and_manual_specs(
 
 
 @pytest.mark.django_db
-def test_vehicle_specs_can_be_explicitly_null(first_user_client, vehicle_payload):
+def test_vehicle_specs_reject_explicit_null(first_user_client, vehicle_payload):
     payload = {
         **vehicle_payload,
         "max_ac_power_kw": None,
@@ -325,16 +349,55 @@ def test_vehicle_specs_can_be_explicitly_null(first_user_client, vehicle_payload
         reverse("vehicle-list-create"), payload, format="json"
     )
 
-    assert response.status_code == 201
-    assert response.data["max_ac_power_kw"] is None
-    assert response.data["max_dc_power_kw"] is None
-    assert response.data["battery_capacity_kwh"] is None
+    assert response.status_code == 400
+    assert "max_ac_power_kw" in response.data
+    assert "max_dc_power_kw" in response.data
+    assert "battery_capacity_kwh" in response.data
+    assert Vehicle.objects.count() == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "field",
+    ["max_ac_power_kw", "max_dc_power_kw", "battery_capacity_kwh"],
+)
+def test_vehicle_specs_are_required(first_user_client, vehicle_payload, field):
+    payload = {**vehicle_payload}
+    payload.pop(field)
+
+    response = first_user_client.post(
+        reverse("vehicle-list-create"), payload, format="json"
+    )
+
+    assert response.status_code == 400
+    assert field in response.data
+    assert Vehicle.objects.count() == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "field",
+    ["max_ac_power_kw", "max_dc_power_kw", "battery_capacity_kwh"],
+)
+def test_vehicle_specs_reject_negative_values(
+    first_user_client, vehicle_payload, field
+):
+    response = first_user_client.post(
+        reverse("vehicle-list-create"),
+        {**vehicle_payload, field: -1},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert field in response.data
+    assert Vehicle.objects.count() == 0
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "charger_types",
     [
+        [],
         ["type_2", "ccs_combo_2", "nacs"],
         ["type_2", "type_2"],
         ["invalid_connector"],
@@ -492,7 +555,12 @@ def test_delete_active_vehicle_activates_another_vehicle_for_same_user(
     )
     first_user_client.post(
         reverse("vehicle-list-create"),
-        {"license_plate": "9999 ZZZ", "brand": "Volvo", "model": "EX30"},
+        {
+            **vehicle_payload,
+            "license_plate": "9999 ZZZ",
+            "brand": "Volvo",
+            "model": "EX30",
+        },
         format="json",
     )
 

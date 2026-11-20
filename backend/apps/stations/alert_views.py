@@ -11,7 +11,7 @@ from .alert_serializers import (
     AvailabilityAlertSerializer,
 )
 from .availability import notify_available_point
-from .models import AvailabilityAlert, BikeStation
+from .models import AvailabilityAlert, BikeStation, Charger
 
 
 class AvailabilityAlertCreateView(APIView):
@@ -45,6 +45,11 @@ class AvailabilityAlertCreateView(APIView):
             station = BikeStation.objects.get(point_id=data["point_id"])
             if station.available_electric_bikes + station.available_mechanical_bikes > 0:
                 notify_available_point.delay(data["kind"], data["point_id"])
+        elif Charger.objects.filter(
+            charging_point_id=data["point_id"],
+            status=Charger.Status.AVAILABLE,
+        ).exists():
+            notify_available_point.delay(data["kind"], data["point_id"])
         result = AvailabilityAlertSerializer(alert)
         response_status = (
             status.HTTP_201_CREATED if created else status.HTTP_200_OK
