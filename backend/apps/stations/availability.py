@@ -14,7 +14,9 @@ def _firebase_app():
         return firebase_admin.get_app()
     except ValueError:
         credential_path = settings.FIREBASE_CREDENTIALS
-        credential = credentials.Certificate(credential_path) if credential_path else None
+        credential = (
+            credentials.Certificate(credential_path) if credential_path else None
+        )
         return firebase_admin.initialize_app(credential)
 
 

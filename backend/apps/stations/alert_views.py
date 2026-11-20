@@ -43,7 +43,10 @@ class AvailabilityAlertCreateView(APIView):
         )
         if data["kind"] == AvailabilityAlert.Kind.BIKE:
             station = BikeStation.objects.get(point_id=data["point_id"])
-            if station.available_electric_bikes + station.available_mechanical_bikes > 0:
+            if (
+                station.available_electric_bikes + station.available_mechanical_bikes
+                > 0
+            ):
                 notify_available_point.delay(data["kind"], data["point_id"])
         elif Charger.objects.filter(
             charging_point_id=data["point_id"],
@@ -51,7 +54,5 @@ class AvailabilityAlertCreateView(APIView):
         ).exists():
             notify_available_point.delay(data["kind"], data["point_id"])
         result = AvailabilityAlertSerializer(alert)
-        response_status = (
-            status.HTTP_201_CREATED if created else status.HTTP_200_OK
-        )
+        response_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
         return Response(result.data, status=response_status)

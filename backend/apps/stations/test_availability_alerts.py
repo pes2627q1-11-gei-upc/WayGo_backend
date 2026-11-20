@@ -73,7 +73,9 @@ def charging_point(db):
 
 
 @pytest.mark.django_db
-def test_post_creates_bike_alert_for_owned_station(client, user, bike_station, installation):
+def test_post_creates_bike_alert_for_owned_station(
+    client, user, bike_station, installation
+):
     response = client.post(
         reverse("availability-alert-create"),
         {"kind": "bike", "point_id": bike_station.point_id},
@@ -118,7 +120,9 @@ def test_post_rejects_unknown_or_wrong_kind_point(client, installation, bike_sta
 
 
 @pytest.mark.django_db
-def test_post_duplicate_returns_existing_active_alert(client, bike_station, installation):
+def test_post_duplicate_returns_existing_active_alert(
+    client, bike_station, installation
+):
     url = reverse("availability-alert-create")
     data = {"kind": "bike", "point_id": bike_station.point_id}
 
@@ -200,12 +204,12 @@ def test_task_sends_fid_and_deactivates_alert_after_success(
     user, bike_station, installation, monkeypatch
 ):
     alert = AvailabilityAlert.objects.create(
-        user=user, point=bike_station.mobilitypoint_ptr, kind=AvailabilityAlert.Kind.BIKE
+        user=user,
+        point=bike_station.mobilitypoint_ptr,
+        kind=AvailabilityAlert.Kind.BIKE,
     )
     sent_messages = []
-    monkeypatch.setattr(
-        "apps.stations.availability._firebase_app", lambda: object()
-    )
+    monkeypatch.setattr("apps.stations.availability._firebase_app", lambda: object())
     monkeypatch.setattr(
         "apps.stations.availability.messaging.send",
         lambda message, app: sent_messages.append(message) or "message-id",
@@ -294,6 +298,4 @@ def test_dynamic_charging_dispatches_alert_when_a_charger_becomes_available(
     charger = Charger.objects.get(charger_id="ev_chg_EVSE-1")
     assert charger.status == Charger.Status.AVAILABLE
     assert charging_point.status == ChargingPoint.Status.OPEN
-    assert dispatches == [
-        (AvailabilityAlert.Kind.CHARGING, charging_point.point_id)
-    ]
+    assert dispatches == [(AvailabilityAlert.Kind.CHARGING, charging_point.point_id)]

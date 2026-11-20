@@ -414,7 +414,7 @@ def fetch_static_bicing(self):
 
 
 @shared_task
-def fetch_static_ambici(self):
+def fetch_static_ambici():
     # API 3: Fetch and create base BikeStation models for AMBici
     pass
 
@@ -694,9 +694,7 @@ def update_dynamic_bicing(self):
             updated_count += 1
             if was_empty and (mechanical + ebike) > 0:
                 transaction.on_commit(
-                    lambda pid=point_id: notify_available_point.delay(
-                        "bike", pid
-                    )
+                    lambda pid=point_id: notify_available_point.delay("bike", pid)
                 )
 
     return f"Dynamic Bicing sync complete: {updated_count} stations updated."

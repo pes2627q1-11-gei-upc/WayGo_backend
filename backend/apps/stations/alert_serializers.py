@@ -19,7 +19,9 @@ class AvailabilityAlertCreateSerializer(serializers.Serializer):
             ).mobilitypoint_ptr
         except model.DoesNotExist as exc:
             raise serializers.ValidationError(
-                {"point_id": "No existeix una estació d'aquest tipus amb aquest identificador."}
+                {
+                    "point_id": "No existeix una estació d'aquest tipus amb aquest identificador."
+                }
             ) from exc
         return attrs
 
