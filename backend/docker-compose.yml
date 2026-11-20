@@ -72,6 +72,7 @@ services:
     volumes:
       - .:/usr/src/app
       - media_data:/usr/src/app/media
+      - ../.env:/usr/src/app/.env
       # - ./firebase-credentials.json:/run/secrets/firebase.json:ro
 
   celery_worker:

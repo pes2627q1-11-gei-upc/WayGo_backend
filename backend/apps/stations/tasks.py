@@ -84,8 +84,8 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
         return False
 
     if not is_in_catalonia(lon, lat):
-        logger.warning(
-            f"Skipping ChargingPoint {raw_id}: outside Catalonia ({lon}, {lat})."
+        logger.debug(
+            f"Skipping CP {raw_id}: outside Catalonia ({lon}, {lat})."
         )
         return False
 
@@ -189,7 +189,11 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
     station, _ = ChargingPoint.objects.update_or_create(
         point_id=point_id,
         defaults=defaults,
-        create_defaults={**defaults, "status": initial_status},
+        create_defaults={
+            **defaults,
+            "status": initial_status,
+            "last_updated": datetime.now(tz=dt_timezone.utc),
+            },
     )
 
     active_charger_ids = [c["charger_id"] for c in parsed_chargers]
@@ -411,10 +415,101 @@ def fetch_static_bicing(self):
     return f"Static Bicing sync complete: {processed_count} stations processed."
 
 
-@shared_task
+@shared_task(
+    bind=True,
+    autoretry_for=(requests.exceptions.RequestException,),
+    retry_backoff=True,
+    max_retries=3,
+)
 def fetch_static_ambici(self):
     # API 3: Fetch and create base BikeStation models for AMBici
-    pass
+    url = "https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_bs/es/station_information.json"
+    
+    sync_started_at = datetime.now(tz=dt_timezone.utc)
+    # log = IngestionLog.objects.filter(feed=IngestionLog.FeedType.AMBICI_STATIC).first()
+    # since_ts = log.last_synced_at if log else None
+
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+    payload = response.json()
+
+    # Parse top-level Unix timestamp
+    feed_ts = payload.get("last_updated")
+    feed_updated_at = (
+        datetime.fromtimestamp(int(feed_ts), tz=dt_timezone.utc)
+        if feed_ts
+        else datetime.now(tz=dt_timezone.utc)
+    )
+
+    stations = payload.get("data", {}).get("stations", [])
+    processed_count = 0
+
+    with transaction.atomic():
+        for item in stations:
+            raw_id = item.get("station_id")
+            if raw_id is None:
+                continue
+
+            try:
+                lon = float(item.get("lon"))
+                lat = float(item.get("lat"))
+                capacity = int(item.get("capacity", 0))
+            except (TypeError, ValueError):
+                logger.warning(
+                    f"Skipping Ambici station {raw_id}: invalid numeric fields."
+                )
+                continue
+
+            # Enforce RT2: coordinates must be in Catalonia[cite: 49]
+            if not is_in_catalonia(lon, lat):
+                logger.debug(
+                    f"Skipping Ambici station {raw_id}: outside Catalonia ({lon}, {lat})."
+                )
+                continue
+
+            point_id = f"ambici_{raw_id}"
+            location = Point(lon, lat, srid=4326)
+            name = str(item.get("name", f"Ambici {raw_id}")).strip()
+            address = str(item.get("address", "")).strip()
+
+            defaults = {
+                "name": name,
+                "address": address,
+                "location": location,
+                "capacity": capacity,
+                "system": BikeStation.SystemType.AMBICI,
+            }
+
+            # Add initial dynamic values BEFORE inserting a brand-new station
+            if not BikeStation.objects.filter(point_id=point_id).exists():
+                defaults.update(
+                    {
+                        "available_electric_bikes": 0,
+                        "available_mechanical_bikes": 0,
+                        "available_slots": 0,
+                        "operational": True,
+                        "last_updated": feed_updated_at,
+                    }
+                )
+
+            BikeStation.objects.update_or_create(
+                point_id=point_id,
+                defaults=defaults,
+            )
+
+            processed_count += 1
+
+    if sync_started_at:
+        IngestionLog.objects.update_or_create(
+            feed=IngestionLog.FeedType.AMBICI_STATIC,
+            defaults={
+                "last_synced_at": sync_started_at,
+                "records_processed": processed_count,
+            },
+        )
+
+    return f"Static Ambici sync complete: {processed_count} stations processed."
+    
 
 
 @shared_task(bind=True)
@@ -512,7 +607,7 @@ def update_dynamic_charging_points(
                     },
                 )
             logger.info(
-                f"Static EV sync complete at page {page}. Total saved: {total_updated}."
+                f"Dynamic EV sync complete at page {page}. Total saved: {total_updated}."
             )
             cache.delete(DYNAMIC_LOCK_KEY)
             return {"pages_fetched": page - 1, "total_updated": total_updated}
@@ -581,7 +676,7 @@ def update_dynamic_charging_points(
             )
         else:
             logger.info(
-                f"Static EV sync complete at partial page {page}. Total saved: {new_total}."
+                f"Dynamic EV sync complete at partial page {page}. Total saved: {new_total}."
             )
             if sync_started_at:
                 IngestionLog.objects.update_or_create(
@@ -593,7 +688,7 @@ def update_dynamic_charging_points(
                 )
             cache.delete(DYNAMIC_LOCK_KEY)
             logger.info(
-                f"Static EV sync complete at partial page {page}. Total saved: {new_total}."
+                f"Dynamic EV sync complete at partial page {page}. Total saved: {new_total}."
             )
 
         return {
@@ -669,7 +764,62 @@ def update_dynamic_bicing(self):
     return f"Dynamic Bicing sync complete: {updated_count} stations updated."
 
 
-@shared_task
+@shared_task(
+    bind=True,
+    # Automatically retry if the API is down or times out
+    autoretry_for=(requests.exceptions.RequestException,),
+    retry_backoff=True,  # Exponential backoff (retries after 1s, 2s, 4s...)
+    max_retries=3,
+)
 def update_dynamic_ambici(self):
     # API 6: Fetch available bikes/slots and update existing AMBici stations
-    pass
+    url = "https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_bs/es/station_status.json"
+
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+    payload = response.json()
+
+    # Parse top-level Unix timestamp
+    feed_ts = payload.get("last_updated")
+    feed_updated_at = (
+        datetime.fromtimestamp(int(feed_ts), tz=dt_timezone.utc)
+        if feed_ts
+        else datetime.now(tz=dt_timezone.utc)
+    )
+
+    stations = payload.get("data", {}).get("stations", [])
+    updated_count = 0
+
+    with transaction.atomic():
+        for item in stations:
+            raw_id = item.get("station_id")
+            if raw_id is None:
+                continue
+
+            try:
+                # AMBici's fleet is 100% electric bikes
+                ebike = int(item.get("num_bikes_available", 0))
+                mechanical = 0
+                slots = int(item.get("num_docks_available", 0))
+            except (TypeError, ValueError):
+                logger.warning(
+                    f"Skipping Ambici dynamic update for {raw_id}: invalid counts."
+                )
+                continue
+
+            # GBFS status is "IN_SERVICE", "PLANNED", "MAINTENANCE", or "END_OF_LIFE"
+            is_operational = bool(item.get("is_installed", 1)) and bool(
+                item.get("is_renting", 1)
+            )
+            point_id = f"ambici_{raw_id}"
+
+            rows = BikeStation.objects.filter(point_id=point_id).update(
+                available_mechanical_bikes=mechanical,
+                available_electric_bikes=ebike,
+                available_slots=slots,
+                operational=is_operational,
+                last_updated=feed_updated_at,
+            )
+            updated_count += rows
+
+    return f"Dynamic Ambici sync complete: {updated_count} stations updated."

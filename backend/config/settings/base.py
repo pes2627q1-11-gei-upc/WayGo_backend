@@ -22,7 +22,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 env = environ.Env(DEBUG=(bool, False))
 # Local development reads the repository-root .env; Compose injects these
 # variables into the container through env_file.
-env.read_env(BASE_DIR.parent / ".env")
+env_file = BASE_DIR / ".env" if (BASE_DIR / ".env").exists() else BASE_DIR.parent / ".env"
+environ.Env.read_env(env_file, overwrite=True)
 
 
 # Quick-start development settings - unsuitable for production
