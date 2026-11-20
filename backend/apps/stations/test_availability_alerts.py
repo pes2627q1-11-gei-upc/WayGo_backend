@@ -64,6 +64,7 @@ def charging_point(db):
         name="Carregador de prova",
         address="Barcelona",
         location=Point(2.1701, 41.3871, srid=4326),
+        last_updated=timezone.now(),
         number_of_chargers=1,
         status=ChargingPoint.Status.OPEN,
         speed_category=ChargingPoint.SpeedCategory.FAST,

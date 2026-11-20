@@ -176,6 +176,7 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
         "name": name,
         "address": full_address,
         "location": Point(lon, lat, srid=4326),
+        "last_updated": datetime.now(tz=dt_timezone.utc),
         "number_of_chargers": len(parsed_chargers),
         "speed_category": speed_category,
         "current_type": current_type,
@@ -464,7 +465,8 @@ def update_dynamic_charging_points(
 
         if page == 1:
             logger.info(f"Starting dynamic EV sync with page_size={page_size}.")
-            sync_started_at = datetime.now(tz=dt_timezone.utc).isoformat()
+            sync_started = datetime.now(tz=dt_timezone.utc)
+            sync_started_at = sync_started.isoformat()
             log = IngestionLog.objects.filter(
                 feed=IngestionLog.FeedType.CHARGING_DYNAMIC
             ).first()
@@ -477,7 +479,7 @@ def update_dynamic_charging_points(
                 date_from = (
                     st_log.last_synced_at.strftime("%Y-%m-%dT%H:%M:%SZ")
                     if (st_log and st_log.last_synced_at)
-                    else (sync_started_at - timedelta(hours=24)).strftime(
+                    else (sync_started - timedelta(hours=24)).strftime(
                         "%Y-%m-%dT%H:%M:%SZ"
                     )
                 )
