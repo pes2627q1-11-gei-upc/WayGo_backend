@@ -10,8 +10,8 @@ from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 
-from .models import BikeStation, Charger, ChargerType, ChargingPoint, IngestionLog
 from .availability import notify_available_point
+from .models import BikeStation, Charger, ChargerType, ChargingPoint, IngestionLog
 
 DYNAMIC_LOCK_KEY = "lock:update_dynamic_charging_points"
 DYNAMIC_LOCK_TTL = 60 * 15
