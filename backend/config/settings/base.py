@@ -14,6 +14,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -194,3 +195,30 @@ OPEN_EV_DATA_API_URL = env("OPEN_EV_DATA_API_URL", default="http://openev:8080")
 GOOGLE_CLIENT_IDS = env.list("GOOGLE_CLIENT_ID", default=[])
 # Clave de API del servicio que consume Caliu (opciones de movilidad cercanas).
 CALIU_API_KEY = env("CALIU_API_KEY", default="")
+
+# Static data ingestion toggle on server startup
+SYNC_STATIC_DATA_ON_STARTUP = env.bool("SYNC_STATIC_DATA_ON_STARTUP", default=False)
+# Keys for external APIs (from .env)
+REVE_API_TOKEN = env("REVE_API_TOKEN", default="")
+BICING_API_TOKEN = env("BICING_API_TOKEN", default="")
+
+
+# Celery: periodic tasks
+CELERY_BEAT_SCHEDULE = {
+    "dynamic-charging-points-t1": {
+        "task": "apps.stations.tasks.update_dynamic_charging_points",
+        "schedule": crontab(minute="*/5"),
+    },
+    "dynamic-bicing-t2": {
+        "task": "apps.stations.tasks.update_dynamic_bicing",
+        "schedule": crontab(minute="*/2"),
+    },
+    "dynamic-ambici-t2": {
+        "task": "apps.stations.tasks.update_dynamic_ambici",
+        "schedule": crontab(minute="*/2"),
+    },
+    "static-build-daily": {
+        "task": "apps.stations.tasks.trigger_all_static_builds",
+        "schedule": crontab(minute=0, hour=3),  # Every day at 3:00 AM
+    },
+}

@@ -45,4 +45,4 @@ jobs:
             docker compose -f docker-compose.prod.yml exec -T backend python manage.py collectstatic --noinput
             
             # 6. Reiniciar los workers de Celery para que cojan el nuevo código
-            docker compose -f docker-compose.prod.yml restart celery
+            docker compose -f docker-compose.prod.yml restart celery_worker celery_beat

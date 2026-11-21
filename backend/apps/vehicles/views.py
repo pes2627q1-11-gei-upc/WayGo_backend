@@ -1,7 +1,11 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import (
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -9,11 +13,15 @@ from rest_framework.views import APIView
 
 from apps.users.permissions import IsRegisteredUser
 
-from .models import Vehicle, VehicleUser
+from .models import CHARGER_TYPE_CHOICES, Vehicle, VehicleUser
 from .serializers import VehicleSelectionSerializer, VehicleSerializer
 from .services import get_makes_catalog
 
 
+@extend_schema_view(
+    get=extend_schema(tags=["Vehicles"]),
+    post=extend_schema(tags=["Vehicles"]),
+)
 class VehicleListCreateView(generics.ListCreateAPIView):
     serializer_class = VehicleSerializer
     permission_classes = [IsRegisteredUser]
@@ -32,20 +40,57 @@ class VehicleListCreateView(generics.ListCreateAPIView):
         )
 
 
-class VehicleDetailView(generics.RetrieveAPIView):
+@extend_schema_view(
+    get=extend_schema(tags=["Vehicles"]),
+    delete=extend_schema(tags=["Vehicles"]),
+)
+class VehicleDetailView(generics.RetrieveDestroyAPIView):
     serializer_class = VehicleSerializer
     permission_classes = [IsRegisteredUser]
     lookup_field = "license_plate"
-    http_method_names = ["get", "head", "options"]
+    http_method_names = ["get", "delete", "head", "options"]
 
     def get_queryset(self):
-        return Vehicle.objects.filter(users=self.request.user).prefetch_related(
+        queryset = Vehicle.objects.filter(users=self.request.user)
+        if self.request.method == "DELETE":
+            queryset = queryset.select_for_update()
+        return queryset.prefetch_related(
             Prefetch(
                 "user_links",
                 queryset=VehicleUser.objects.filter(user=self.request.user),
                 to_attr="request_user_links",
             )
         )
+
+    def destroy(self, request, *args, **kwargs):
+        with transaction.atomic():
+            vehicle = self.get_object()
+            association = (
+                VehicleUser.objects.select_for_update()
+                .filter(user=request.user, vehicle=vehicle)
+                .first()
+            )
+            if association is None:
+                return Response(status=status.HTTP_404_NOT_FOUND)
+
+            was_active = association.active
+            association.delete()
+
+            if was_active:
+                next_association = (
+                    VehicleUser.objects.select_for_update()
+                    .filter(user=request.user)
+                    .order_by("pk")
+                    .first()
+                )
+                if next_association is not None:
+                    next_association.active = True
+                    next_association.save(update_fields=["active"])
+
+            if not VehicleUser.objects.filter(vehicle=vehicle).exists():
+                vehicle.delete()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class VehicleSelectView(APIView):
@@ -54,21 +99,8 @@ class VehicleSelectView(APIView):
     @extend_schema(
         tags=["Vehicles"],
         summary="Select one of the current user's registered vehicles",
-        description=(
-            "Activates the selected vehicle for the authenticated user and "
-            "deactivates their other vehicles. The vehicle must already be "
-            "associated with the user's account."
-        ),
         request=VehicleSelectionSerializer,
-        responses={
-            200: VehicleSerializer,
-            400: OpenApiResponse(description="The submitted data is invalid."),
-            401: OpenApiResponse(description="Authentication is required."),
-            403: OpenApiResponse(description="A registered user account is required."),
-            404: OpenApiResponse(
-                description="The vehicle is not associated with this user."
-            ),
-        },
+        responses={200: VehicleSerializer},
     )
     def post(self, request):
         selection = VehicleSelectionSerializer(data=request.data)
@@ -104,8 +136,23 @@ class VehicleMakesView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
+        tags=["Vehicles"],
         summary="List vehicle makes and models from OpenEV Data",
         responses={200: OpenApiResponse(description="OpenEV Data makes catalog")},
     )
     def get(self, request):
         return Response(get_makes_catalog())
+
+
+class VehicleChargerTypesView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="List supported vehicle charger types",
+        responses={200: OpenApiResponse(description="Charger type values and labels")},
+        tags=["Vehicles"],
+    )
+    def get(self, request):
+        return Response(
+            [{"value": value, "label": label} for value, label in CHARGER_TYPE_CHOICES]
+        )

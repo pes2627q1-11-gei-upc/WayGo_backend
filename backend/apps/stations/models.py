@@ -10,6 +10,7 @@ class MobilityPoint(models.Model):
     address = models.CharField(max_length=255)
     # Using PostGIS PointField instead of separate lat/lon doubles for spatial map queries
     location = models.PointField(srid=4326, help_text="Longitude and Latitude")
+    last_updated = models.DateTimeField()
 
     def __str__(self):
         return self.name
@@ -31,7 +32,9 @@ class ChargingPoint(MobilityPoint):
         AC_DC = "AC/DC", _("AC/DC")
 
     number_of_chargers = models.IntegerField(default=1)
-    status = models.CharField(max_length=10, choices=Status.choices)
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.OPEN
+    )
     speed_category = models.CharField(max_length=20, choices=SpeedCategory.choices)
     current_type = models.CharField(max_length=10, choices=CurrentType.choices)
 
@@ -47,7 +50,6 @@ class BikeStation(MobilityPoint):
     capacity = models.IntegerField()
     system = models.CharField(max_length=20, choices=SystemType.choices)
     operational = models.BooleanField(default=True)
-    last_updated = models.DateTimeField()
 
 
 class ChargerType(models.Model):
@@ -71,6 +73,19 @@ class Charger(models.Model):
     price = models.FloatField(default=0.0)
     schedule = models.CharField(max_length=255)
 
+    class Status(models.TextChoices):
+        AVAILABLE = "AVAILABLE", "Available"
+        OCCUPIED = "OCCUPIED", "Occupied"
+        RESERVED = "RESERVED", "Reserved"
+        OUT_OF_ORDER = "OUT_OF_ORDER", "Out of Order"
+        UNKNOWN = "UNKNOWN", "Unknown"
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.UNKNOWN,
+    )
+
     def __str__(self):
         return f"{self.charger_id} - {self.power}kW"
 
@@ -90,3 +105,18 @@ class Compatibility(models.Model):
         # Prevent duplicate compatibility entries
         # unique_together = ('charger_type', 'vehicle_type')
         pass
+
+
+class IngestionLog(models.Model):
+    class FeedType(models.TextChoices):
+        BICING_STATIC = "bicing_static", "Bicing Static"
+        AMBICI_STATIC = "ambici_static", "AMBici Static"
+        CHARGING_STATIC = "charging_static", "Charging Static"
+        CHARGING_DYNAMIC = "charging_dynamic", "Charging Dynamic"
+
+    feed = models.CharField(max_length=32, choices=FeedType.choices, unique=True)
+    last_synced_at = models.DateTimeField()
+    records_processed = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f"{self.get_feed_display()} ({self.last_synced_at.isoformat()})"

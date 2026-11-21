@@ -52,17 +52,21 @@ El `docker-compose.yml` del backend incluye OpenEV Data como un servicio más. A
 
 3. Espera a que los servicios estén listos. El backend espera a que OpenEV Data responda en la red interna de Docker como `http://openev:8080`; no hace falta publicar otro puerto en Windows.
 4. Abre Swagger en `http://localhost:8080/api/docs/` e inicia sesión con un usuario registrado y verificado usando `POST /api/auth/login/`. Pulsa **Authorize** e introduce `Bearer ` seguido del token `access`.
-5. Ejecuta `GET /api/v1/vehicles/makes/` para cargar el catálogo y `POST /api/v1/vehicles/` para registrar un vehículo:
+5. Consulta `GET /api/v1/vehicles/makes/` per escollir marca i model i `GET /api/v1/vehicles/charger-types/` per obtenir les opcions del desplegable. Envia fins a dos valors de connector amb la matrícula a `POST /api/v1/vehicles/`:
 
    ```json
    {
      "license_plate": "1234 ABC",
      "brand": "Tesla",
-     "model": "Model 3"
+     "model": "Model 3",
+     "charger_types": ["type_2", "ccs_combo_2"],
+     "max_ac_power_kw": 11,
+     "max_dc_power_kw": 170,
+     "battery_capacity_kwh": 75
    }
    ```
 
-Las rutas de vehículos requieren una cuenta registrada; una sesión de invitado no puede registrar vehículos. La matrícula se guarda en mayúsculas. `active` pertenece a la asociación entre el usuario y el vehículo: el primer vehículo de cada usuario se registra como activo y los siguientes como inactivos. Si dos usuarios asocian la misma matrícula y modelo, cada uno conserva su propio valor de `active`; la API solo muestra los vehículos asociados a la cuenta autenticada. Si la matrícula ya existe con otro modelo, la API devuelve `400`. La respuesta de registro y consulta incluye `image_url`, que por ahora siempre es `null`.
+Els camps `charger_types`, `max_ac_power_kw`, `max_dc_power_kw` i `battery_capacity_kwh` són opcionals. `charger_types` accepta una llista de zero, un o dos valors: `type_1`, `type_2`, `schuko`, `ccs_combo_1`, `ccs_combo_2`, `chademo`, `nacs` i `gb_t`. Els camps de potència s'expressen en kW i la capacitat en kWh. `image_url` conté el logo de marca de car-logos-dataset quan està disponible. Les rutes de vehicles requereixen un compte registrat; una sessió de convidat no pot registrar vehicles. La matrícula es desa en majúscules. `active` pertany a l'associació entre l'usuari i el vehicle: el primer vehicle de cada usuari es registra com a actiu i els següents com a inactius. Si dos usuaris associen la mateixa matrícula i model, cadascú conserva el seu valor de `active`; l'API només mostra els vehicles associats al compte autenticat. Si la matrícula ja existeix amb un altre model, l'API retorna `400`.
 
 Para ejecutar los tests del registro de vehículos desde la raíz del repositorio, con el backend iniciado:
 
