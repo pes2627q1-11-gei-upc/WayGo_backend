@@ -1,7 +1,7 @@
 # Secretos
 .env
 *.pem
-firebase-*.json
+
 
 # Python / Django
 __pycache__/
