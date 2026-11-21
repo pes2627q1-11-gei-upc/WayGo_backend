@@ -32,3 +32,11 @@ class NearbyMobilityPointSerializer(serializers.Serializer):
                 "speed_category": instance.speed_category,
                 "current_type": instance.current_type,
             }
+
+
+class NearbyMobilityQuerySerializer(serializers.Serializer):
+    lat = serializers.FloatField()
+    lon = serializers.FloatField()
+    radius = serializers.IntegerField(
+        required=False, default=1500, min_value=10, max_value=5000
+    )
