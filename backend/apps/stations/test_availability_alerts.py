@@ -92,6 +92,55 @@ def test_post_creates_bike_alert_for_owned_station(
 
 
 @pytest.mark.django_db
+def test_get_lists_only_authenticated_users_pending_alerts(
+    client, user, bike_station, charging_point
+):
+    bike_alert = AvailabilityAlert.objects.create(
+        user=user,
+        point=bike_station.mobilitypoint_ptr,
+        kind=AvailabilityAlert.Kind.BIKE,
+    )
+    inactive_alert = AvailabilityAlert.objects.create(
+        user=user,
+        point=charging_point.mobilitypoint_ptr,
+        kind=AvailabilityAlert.Kind.CHARGING,
+        active=False,
+        notified_at=timezone.now(),
+    )
+    other_user = User.objects.create_user(
+        email="other-alerts@example.com",
+        username="other-alerts-user",
+        name="Other alerts",
+        password="ClaveSegura2026!",
+    )
+    AvailabilityAlert.objects.create(
+        user=other_user,
+        point=charging_point.mobilitypoint_ptr,
+        kind=AvailabilityAlert.Kind.CHARGING,
+    )
+
+    response = client.get(reverse("availability-alert-create"))
+
+    assert response.status_code == 200
+    assert len(response.data) == 1
+    result = response.data[0]
+    assert result["id"] == bike_alert.pk
+    assert result["kind"] == AvailabilityAlert.Kind.BIKE
+    assert result["point_id"] == bike_station.point_id
+    assert result["point_name"] == bike_station.name
+    assert result["active"] is True
+    assert result["notified_at"] is None
+    assert inactive_alert.pk not in [item["id"] for item in response.data]
+
+
+@pytest.mark.django_db
+def test_get_availability_alerts_requires_authentication():
+    response = APIClient().get(reverse("availability-alert-create"))
+
+    assert response.status_code == 401
+
+
+@pytest.mark.django_db
 def test_post_requires_registered_fid(client, bike_station):
     response = client.post(
         reverse("availability-alert-create"),
