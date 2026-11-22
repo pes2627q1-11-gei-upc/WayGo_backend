@@ -53,9 +53,7 @@ class PasswordResetConfirmEmailThrottle(_PasswordResetEmailThrottle):
         try:
             user_id = force_str(urlsafe_base64_decode(uid))
             return (
-                User.objects.filter(pk=user_id)
-                .values_list("email", flat=True)
-                .first()
+                User.objects.filter(pk=user_id).values_list("email", flat=True).first()
             )
         except (TypeError, ValueError, OverflowError):
             return None

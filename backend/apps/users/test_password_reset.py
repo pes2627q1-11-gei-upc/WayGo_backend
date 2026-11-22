@@ -52,9 +52,7 @@ def test_request_returns_same_message_whether_user_exists_or_not(
     url = reverse("password-reset-request")
 
     with django_capture_on_commit_callbacks(execute=True):
-        existing_response = client.post(
-            url, {"email": user.email}, format="json"
-        )
+        existing_response = client.post(url, {"email": user.email}, format="json")
     with django_capture_on_commit_callbacks(execute=True):
         missing_response = client.post(
             url, {"email": "missing-password-reset@example.com"}, format="json"
@@ -89,16 +87,12 @@ def test_confirm_changes_password_blacklists_refresh_tokens_and_sends_notice(
     }
 
     with django_capture_on_commit_callbacks(execute=True):
-        response = client.post(
-            reverse("password-reset-confirm"), data, format="json"
-        )
+        response = client.post(reverse("password-reset-confirm"), data, format="json")
 
     user.refresh_from_db()
     assert response.status_code == 200
     assert user.check_password(data["new_password"])
-    assert BlacklistedToken.objects.filter(
-        token__jti=str(refresh["jti"])
-    ).exists()
+    assert BlacklistedToken.objects.filter(token__jti=str(refresh["jti"])).exists()
     assert not default_token_generator.check_token(user, token)
     assert queued_notices == [(user.email,)]
 
@@ -159,9 +153,12 @@ def test_reset_email_contains_https_frontend_link():
 @pytest.mark.django_db
 def test_reset_email_rejects_non_https_frontend_url():
     token_reference = store_password_reset_email_token("reset-token")
-    with override_settings(
-        FRONTEND_PASSWORD_RESET_URL="http://frontend.example/reset-password"
-    ), pytest.raises(ValueError, match="must use HTTPS"):
+    with (
+        override_settings(
+            FRONTEND_PASSWORD_RESET_URL="http://frontend.example/reset-password"
+        ),
+        pytest.raises(ValueError, match="must use HTTPS"),
+    ):
         send_password_reset_email.run(
             "user@example.com", "encoded-user-id", token_reference
         )
@@ -183,9 +180,7 @@ def test_request_is_rate_limited_by_ip_and_email(client, monkeypatch):
         "password_reset_request_ip": "1/hour",
         "password_reset_request_email": "1/hour",
     }
-    monkeypatch.setattr(
-        PasswordResetRequestIPThrottle, "THROTTLE_RATES", request_rates
-    )
+    monkeypatch.setattr(PasswordResetRequestIPThrottle, "THROTTLE_RATES", request_rates)
     monkeypatch.setattr(
         PasswordResetRequestEmailThrottle, "THROTTLE_RATES", request_rates
     )
@@ -232,9 +227,7 @@ def test_confirm_is_rate_limited_by_ip_and_email(client, user, monkeypatch):
         "password_reset_confirm_ip": "1/hour",
         "password_reset_confirm_email": "1/hour",
     }
-    monkeypatch.setattr(
-        PasswordResetConfirmIPThrottle, "THROTTLE_RATES", confirm_rates
-    )
+    monkeypatch.setattr(PasswordResetConfirmIPThrottle, "THROTTLE_RATES", confirm_rates)
     monkeypatch.setattr(
         PasswordResetConfirmEmailThrottle, "THROTTLE_RATES", confirm_rates
     )
