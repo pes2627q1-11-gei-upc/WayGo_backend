@@ -38,8 +38,8 @@ from apps.users.serializers import (
 from apps.users.services import (
     create_verification_code,
     get_or_create_google_user,
-    store_password_reset_email_token,
     start_resend_cooldown,
+    store_password_reset_email_token,
 )
 from apps.users.tasks import (
     send_password_changed_email,
