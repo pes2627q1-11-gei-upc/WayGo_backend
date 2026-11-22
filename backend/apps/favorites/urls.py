@@ -1,7 +1,8 @@
 from django.urls import path
 
-from .views import FavoriteCreateView
+from .views import FavoriteDestroyView, FavoriteListCreateView
 
 urlpatterns = [
-    path("", FavoriteCreateView.as_view(), name="favorite-create"),
+    path("", FavoriteListCreateView.as_view(), name="favorite-list-create"),
+    path("<int:pk>/", FavoriteDestroyView.as_view(), name="favorite-delete"),
 ]
