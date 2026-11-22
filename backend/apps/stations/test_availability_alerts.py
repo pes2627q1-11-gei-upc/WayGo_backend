@@ -141,6 +141,78 @@ def test_get_availability_alerts_requires_authentication():
 
 
 @pytest.mark.django_db
+def test_delete_removes_own_pending_alert(client, user, bike_station):
+    alert = AvailabilityAlert.objects.create(
+        user=user,
+        point=bike_station.mobilitypoint_ptr,
+        kind=AvailabilityAlert.Kind.BIKE,
+    )
+
+    response = client.delete(
+        reverse("availability-alert-delete", kwargs={"alert_id": alert.pk})
+    )
+
+    assert response.status_code == 204
+    assert not AvailabilityAlert.objects.filter(pk=alert.pk).exists()
+
+
+@pytest.mark.django_db
+def test_delete_cannot_remove_another_users_alert(client, bike_station):
+    other_user = User.objects.create_user(
+        email="other-alerts@example.com",
+        username="other-alerts-user",
+        name="Other alerts",
+        password="ClaveSegura2026!",
+    )
+    alert = AvailabilityAlert.objects.create(
+        user=other_user,
+        point=bike_station.mobilitypoint_ptr,
+        kind=AvailabilityAlert.Kind.BIKE,
+    )
+
+    response = client.delete(
+        reverse("availability-alert-delete", kwargs={"alert_id": alert.pk})
+    )
+
+    assert response.status_code == 404
+    assert AvailabilityAlert.objects.filter(pk=alert.pk, active=True).exists()
+
+
+@pytest.mark.django_db
+def test_delete_does_not_find_an_inactive_alert(client, user, bike_station):
+    alert = AvailabilityAlert.objects.create(
+        user=user,
+        point=bike_station.mobilitypoint_ptr,
+        kind=AvailabilityAlert.Kind.BIKE,
+        active=False,
+        notified_at=timezone.now(),
+    )
+
+    response = client.delete(
+        reverse("availability-alert-delete", kwargs={"alert_id": alert.pk})
+    )
+
+    assert response.status_code == 404
+    assert AvailabilityAlert.objects.filter(pk=alert.pk, active=False).exists()
+
+
+@pytest.mark.django_db
+def test_delete_availability_alert_requires_authentication(user, bike_station):
+    alert = AvailabilityAlert.objects.create(
+        user=user,
+        point=bike_station.mobilitypoint_ptr,
+        kind=AvailabilityAlert.Kind.BIKE,
+    )
+
+    response = APIClient().delete(
+        reverse("availability-alert-delete", kwargs={"alert_id": alert.pk})
+    )
+
+    assert response.status_code == 401
+    assert AvailabilityAlert.objects.filter(pk=alert.pk, active=True).exists()
+
+
+@pytest.mark.django_db
 def test_post_requires_registered_fid(client, bike_station):
     response = client.post(
         reverse("availability-alert-create"),
@@ -249,7 +321,7 @@ def test_post_immediately_dispatches_if_charger_is_available(
 
 
 @pytest.mark.django_db
-def test_task_sends_fid_and_deactivates_alert_after_success(
+def test_task_sends_fid_and_deletes_alert_after_success(
     user, bike_station, installation, monkeypatch
 ):
     alert = AvailabilityAlert.objects.create(
@@ -266,12 +338,10 @@ def test_task_sends_fid_and_deactivates_alert_after_success(
 
     notify_available_point.run(AvailabilityAlert.Kind.BIKE, bike_station.point_id)
 
-    alert.refresh_from_db()
     assert len(sent_messages) == 1
     assert sent_messages[0].fid == installation.fid
     assert sent_messages[0].data["point_id"] == bike_station.point_id
-    assert alert.active is False
-    assert alert.notified_at is not None
+    assert not AvailabilityAlert.objects.filter(pk=alert.pk).exists()
 
 
 @pytest.mark.django_db(transaction=True)

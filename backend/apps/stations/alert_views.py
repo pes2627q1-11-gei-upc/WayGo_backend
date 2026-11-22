@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -72,3 +73,25 @@ class AvailabilityAlertCreateView(APIView):
         result = AvailabilityAlertSerializer(alert)
         response_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
         return Response(result.data, status=response_status)
+
+
+class AvailabilityAlertDeleteView(APIView):
+    permission_classes = [IsAuthenticated, IsRegisteredUser]
+
+    @extend_schema(
+        tags=["Availability alerts"],
+        summary="Delete one of the authenticated user's pending availability alerts",
+        responses={
+            204: OpenApiResponse(description="The pending alert was deleted."),
+            404: OpenApiResponse(description="The pending alert was not found."),
+        },
+    )
+    def delete(self, request, alert_id):
+        alert = get_object_or_404(
+            AvailabilityAlert,
+            pk=alert_id,
+            user=request.user,
+            active=True,
+        )
+        alert.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

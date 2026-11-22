@@ -1,7 +1,6 @@
 import firebase_admin
 from celery import shared_task
 from django.conf import settings
-from django.utils import timezone
 from firebase_admin import credentials, messaging
 
 from apps.users.models import FirebaseInstallation
@@ -59,9 +58,7 @@ def notify_available_point(self, kind, point_id):
                 installation.delete()
 
         if delivered:
-            alert.active = False
-            alert.notified_at = timezone.now()
-            alert.save(update_fields=["active", "notified_at"])
+            alert.delete()
 
 
 def _bike_copy(language, name):
