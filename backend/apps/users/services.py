@@ -6,6 +6,7 @@ from django.core.cache import cache
 from apps.users.models import User
 
 CODE_TTL_SECONDS = 10 * 60
+PASSWORD_RESET_EMAIL_TOKEN_TTL_SECONDS = 3 * 24 * 60 * 60
 MAX_ATTEMPTS = 5
 RESEND_COOLDOWN_SECONDS = 60
 
@@ -20,6 +21,28 @@ def _attempts_key(email):
 
 def _resend_key(email):
     return f"email_verification:resend:{email}"
+
+
+def _password_reset_email_token_key(reference):
+    return f"password_reset_email:token:{reference}"
+
+
+def store_password_reset_email_token(token):
+    reference = secrets.token_urlsafe(32)
+    cache.set(
+        _password_reset_email_token_key(reference),
+        token,
+        PASSWORD_RESET_EMAIL_TOKEN_TTL_SECONDS,
+    )
+    return reference
+
+
+def get_password_reset_email_token(reference):
+    return cache.get(_password_reset_email_token_key(reference))
+
+
+def delete_password_reset_email_token(reference):
+    cache.delete(_password_reset_email_token_key(reference))
 
 
 def create_verification_code(email):

@@ -1,3 +1,7 @@
+from django.contrib.auth.tokens import default_token_generator
+from django.db import transaction
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from drf_spectacular.utils import (
     OpenApiResponse,
     extend_schema,
@@ -9,6 +13,10 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.token_blacklist.models import (
+    BlacklistedToken,
+    OutstandingToken,
+)
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.users.models import LoginMethod, User
@@ -20,6 +28,8 @@ from apps.users.serializers import (
     LoginResponseSerializer,
     LoginSerializer,
     LogoutSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     RegisterSerializer,
     ResendCodeSerializer,
     UserProfileSerializer,
@@ -28,9 +38,20 @@ from apps.users.serializers import (
 from apps.users.services import (
     create_verification_code,
     get_or_create_google_user,
+    store_password_reset_email_token,
     start_resend_cooldown,
 )
-from apps.users.tasks import send_verification_email
+from apps.users.tasks import (
+    send_password_changed_email,
+    send_password_reset_email,
+    send_verification_email,
+)
+from apps.users.throttles import (
+    PasswordResetConfirmEmailThrottle,
+    PasswordResetConfirmIPThrottle,
+    PasswordResetRequestEmailThrottle,
+    PasswordResetRequestIPThrottle,
+)
 
 
 # Create your views here.
@@ -253,6 +274,97 @@ class ResendCodeView(generics.GenericAPIView):
                 "detail": "Si el email está pendiente de verificar, "
                 "recibirás un nuevo código."
             },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetRequestView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [
+        PasswordResetRequestIPThrottle,
+        PasswordResetRequestEmailThrottle,
+    ]
+
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Request a password reset link",
+        request=PasswordResetRequestSerializer,
+        responses={
+            200: OpenApiResponse(
+                description=(
+                    "If an account exists for this email, a password reset link "
+                    "will be sent."
+                )
+            ),
+            429: OpenApiResponse(description="Too many requests."),
+        },
+    )
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+
+        if user and user.has_usable_password():
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = default_token_generator.make_token(user)
+
+            def queue_reset_email():
+                token_reference = store_password_reset_email_token(token)
+                send_password_reset_email.delay(email, uid, token_reference)
+
+            transaction.on_commit(
+                queue_reset_email,
+                robust=True,
+            )
+
+        return Response(
+            {
+                "detail": (
+                    "Si existe una cuenta asociada a ese correo, recibirás "
+                    "un enlace para cambiar la contraseña."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [
+        PasswordResetConfirmIPThrottle,
+        PasswordResetConfirmEmailThrottle,
+    ]
+
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Set a new password using a reset link",
+        request=PasswordResetConfirmSerializer,
+        responses={
+            200: OpenApiResponse(description="The password has been changed."),
+            400: OpenApiResponse(description="The link or password is invalid."),
+            429: OpenApiResponse(description="Too many requests."),
+        },
+    )
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+
+        with transaction.atomic():
+            user.set_password(serializer.validated_data["new_password"])
+            user.save(update_fields=["password"])
+            for outstanding_token in OutstandingToken.objects.filter(user=user):
+                BlacklistedToken.objects.get_or_create(token=outstanding_token)
+            transaction.on_commit(
+                lambda: send_password_changed_email.delay(user.email),
+                robust=True,
+            )
+
+        return Response(
+            {"detail": "Contraseña actualizada. Inicia sesión nuevamente."},
             status=status.HTTP_200_OK,
         )
 

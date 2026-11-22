@@ -8,6 +8,8 @@ from apps.users.views import (
     GuestSessionView,
     LoginView,
     LogoutView,
+    PasswordResetConfirmView,
+    PasswordResetRequestView,
     RegisterView,
     ResendCodeView,
     UserProfileView,
@@ -24,6 +26,16 @@ urlpatterns = [
     path("me/", CurrentUserView.as_view(), name="me"),
     path("verify-email/", VerifyEmailView.as_view(), name="verify-email"),
     path("resend-code/", ResendCodeView.as_view(), name="resend-code"),
+    path(
+        "password-reset/request/",
+        PasswordResetRequestView.as_view(),
+        name="password-reset-request",
+    ),
+    path(
+        "password-reset/confirm/",
+        PasswordResetConfirmView.as_view(),
+        name="password-reset-confirm",
+    ),
     path("token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
     path(
         "fcm-installation/",
