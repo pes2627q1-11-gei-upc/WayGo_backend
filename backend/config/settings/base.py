@@ -188,6 +188,7 @@ INSTALLED_APPS += ["apps.users.apps.UsersConfig"]
 
 INSTALLED_APPS += ["rest_framework_gis", "apps.stations"]
 INSTALLED_APPS += ["apps.vehicles"]
+INSTALLED_APPS += ["apps.favorites"]
 INSTALLED_APPS += ["apps.partners"]
 # OpenEV Data is reachable by service name from containers in docker-compose.
 OPEN_EV_DATA_API_URL = env("OPEN_EV_DATA_API_URL", default="http://openev:8080")
