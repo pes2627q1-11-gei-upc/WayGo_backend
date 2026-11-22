@@ -111,6 +111,12 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_THROTTLE_RATES": {
+        "password_reset_request_ip": "10/hour",
+        "password_reset_request_email": "3/hour",
+        "password_reset_confirm_ip": "10/hour",
+        "password_reset_confirm_email": "10/hour",
+    },
 }
 
 SPECTACULAR_SETTINGS = {
@@ -139,6 +145,8 @@ EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="WayGo <no-reply@waygo.app>")
+FRONTEND_PASSWORD_RESET_URL = env("FRONTEND_PASSWORD_RESET_URL", default="")
+SECURE_REFERRER_POLICY = "no-referrer"
 
 
 # Password validation
