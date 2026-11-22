@@ -51,3 +51,15 @@ class User(AbstractUser):
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username", "name"]
     objects = UserManager()
+
+
+class FirebaseInstallation(models.Model):
+    user = models.ForeignKey(
+        User, related_name="firebase_installations", on_delete=models.CASCADE
+    )
+    fid = models.CharField(max_length=4096, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"FCM installation for {self.user_id}"

@@ -198,6 +198,7 @@ SYNC_STATIC_DATA_ON_STARTUP = env.bool("SYNC_STATIC_DATA_ON_STARTUP", default=Fa
 # Keys for external APIs (from .env)
 REVE_API_TOKEN = env("REVE_API_TOKEN", default="")
 BICING_API_TOKEN = env("BICING_API_TOKEN", default="")
+FIREBASE_CREDENTIALS = env("FIREBASE_CREDENTIALS", default="")
 
 
 # Celery: periodic tasks

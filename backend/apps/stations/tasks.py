@@ -10,6 +10,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 
+from .availability import notify_available_point
 from .models import BikeStation, Charger, ChargerType, ChargingPoint, IngestionLog
 
 DYNAMIC_LOCK_KEY = "lock:update_dynamic_charging_points"
@@ -175,6 +176,7 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
         "name": name,
         "address": full_address,
         "location": Point(lon, lat, srid=4326),
+        "last_updated": datetime.now(tz=dt_timezone.utc),
         "number_of_chargers": len(parsed_chargers),
         "speed_category": speed_category,
         "current_type": current_type,
@@ -412,7 +414,7 @@ def fetch_static_bicing(self):
 
 
 @shared_task
-def fetch_static_ambici(self):
+def fetch_static_ambici():
     # API 3: Fetch and create base BikeStation models for AMBici
     pass
 
@@ -463,7 +465,8 @@ def update_dynamic_charging_points(
 
         if page == 1:
             logger.info(f"Starting dynamic EV sync with page_size={page_size}.")
-            sync_started_at = datetime.now(tz=dt_timezone.utc).isoformat()
+            sync_started = datetime.now(tz=dt_timezone.utc)
+            sync_started_at = sync_started.isoformat()
             log = IngestionLog.objects.filter(
                 feed=IngestionLog.FeedType.CHARGING_DYNAMIC
             ).first()
@@ -476,7 +479,7 @@ def update_dynamic_charging_points(
                 date_from = (
                     st_log.last_synced_at.strftime("%Y-%m-%dT%H:%M:%SZ")
                     if (st_log and st_log.last_synced_at)
-                    else (sync_started_at - timedelta(hours=24)).strftime(
+                    else (sync_started - timedelta(hours=24)).strftime(
                         "%Y-%m-%dT%H:%M:%SZ"
                     )
                 )
@@ -532,6 +535,10 @@ def update_dynamic_charging_points(
                     logger.warning(f"Skipping ChargingPoint {raw_id}: no EVSEs found.")
                     continue
 
+                had_available_charger = Charger.objects.filter(
+                    charging_point_id=point_id,
+                    status=Charger.Status.AVAILABLE,
+                ).exists()
                 station_has_available = False
                 station_matched = False
 
@@ -558,14 +565,20 @@ def update_dynamic_charging_points(
                         station_matched = True
                         page_processed += rows
 
-                    if station_matched:
-                        new_status = (
-                            ChargingPoint.Status.OPEN
-                            if station_has_available
-                            else ChargingPoint.Status.CLOSE
-                        )
-                        ChargingPoint.objects.filter(point_id=point_id).update(
-                            status=new_status, last_updated=now_ts
+                if station_matched:
+                    new_status = (
+                        ChargingPoint.Status.OPEN
+                        if station_has_available
+                        else ChargingPoint.Status.CLOSE
+                    )
+                    ChargingPoint.objects.filter(point_id=point_id).update(
+                        status=new_status, last_updated=now_ts
+                    )
+                    if not had_available_charger and station_has_available:
+                        transaction.on_commit(
+                            lambda pid=point_id: notify_available_point.delay(
+                                "charging", pid
+                            )
                         )
 
         new_total = total_updated + page_processed
@@ -657,14 +670,32 @@ def update_dynamic_bicing(self):
             is_operational = item.get("status") == "IN_SERVICE"
             point_id = f"bicing_{raw_id}"
 
-            rows = BikeStation.objects.filter(point_id=point_id).update(
-                available_mechanical_bikes=mechanical,
-                available_electric_bikes=ebike,
-                available_slots=slots,
-                operational=is_operational,
-                last_updated=feed_updated_at,
+            station = BikeStation.objects.filter(point_id=point_id).first()
+            if station is None:
+                continue
+            was_empty = (
+                station.available_mechanical_bikes + station.available_electric_bikes
+                == 0
             )
-            updated_count += rows
+            station.available_mechanical_bikes = mechanical
+            station.available_electric_bikes = ebike
+            station.available_slots = slots
+            station.operational = is_operational
+            station.last_updated = feed_updated_at
+            station.save(
+                update_fields=[
+                    "available_mechanical_bikes",
+                    "available_electric_bikes",
+                    "available_slots",
+                    "operational",
+                    "last_updated",
+                ]
+            )
+            updated_count += 1
+            if was_empty and (mechanical + ebike) > 0:
+                transaction.on_commit(
+                    lambda pid=point_id: notify_available_point.delay("bike", pid)
+                )
 
     return f"Dynamic Bicing sync complete: {updated_count} stations updated."
 

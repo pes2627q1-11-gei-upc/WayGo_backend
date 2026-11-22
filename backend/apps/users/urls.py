@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from apps.users.device_views import FirebaseInstallationView
 from apps.users.views import (
     CurrentUserView,
     GoogleLoginView,
@@ -24,4 +25,9 @@ urlpatterns = [
     path("verify-email/", VerifyEmailView.as_view(), name="verify-email"),
     path("resend-code/", ResendCodeView.as_view(), name="resend-code"),
     path("token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
+    path(
+        "fcm-installation/",
+        FirebaseInstallationView.as_view(),
+        name="fcm-installation",
+    ),
 ]
