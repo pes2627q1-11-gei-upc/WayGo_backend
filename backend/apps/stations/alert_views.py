@@ -19,6 +19,22 @@ class AvailabilityAlertCreateView(APIView):
 
     @extend_schema(
         tags=["Availability alerts"],
+        summary="List the authenticated user's pending availability alerts",
+        responses={200: AvailabilityAlertSerializer(many=True)},
+    )
+    def get(self, request):
+        alerts = (
+            AvailabilityAlert.objects.filter(
+                user=request.user,
+                active=True,
+            )
+            .select_related("point")
+            .order_by("created_at")
+        )
+        return Response(AvailabilityAlertSerializer(alerts, many=True).data)
+
+    @extend_schema(
+        tags=["Availability alerts"],
         summary="Create an availability alert for a bike station or charging point",
         request=AvailabilityAlertCreateSerializer,
         responses={
