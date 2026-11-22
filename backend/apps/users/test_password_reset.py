@@ -177,17 +177,18 @@ def test_password_changed_email_contains_security_notice():
 
 
 @pytest.mark.django_db
-@override_settings(
-    REST_FRAMEWORK={
-        "DEFAULT_THROTTLE_RATES": {
-            "password_reset_request_ip": "1/hour",
-            "password_reset_request_email": "1/hour",
-            "password_reset_confirm_ip": "1/hour",
-            "password_reset_confirm_email": "1/hour",
-        }
-    }
-)
 def test_request_is_rate_limited_by_ip_and_email(client, monkeypatch):
+    request_rates = {
+        **PasswordResetRequestIPThrottle.THROTTLE_RATES,
+        "password_reset_request_ip": "1/hour",
+        "password_reset_request_email": "1/hour",
+    }
+    monkeypatch.setattr(
+        PasswordResetRequestIPThrottle, "THROTTLE_RATES", request_rates
+    )
+    monkeypatch.setattr(
+        PasswordResetRequestEmailThrottle, "THROTTLE_RATES", request_rates
+    )
     monkeypatch.setattr(
         PasswordResetRequestIPThrottle,
         "cache",
@@ -225,17 +226,18 @@ def test_request_is_rate_limited_by_ip_and_email(client, monkeypatch):
 
 
 @pytest.mark.django_db
-@override_settings(
-    REST_FRAMEWORK={
-        "DEFAULT_THROTTLE_RATES": {
-            "password_reset_request_ip": "1/hour",
-            "password_reset_request_email": "1/hour",
-            "password_reset_confirm_ip": "1/hour",
-            "password_reset_confirm_email": "1/hour",
-        }
-    }
-)
 def test_confirm_is_rate_limited_by_ip_and_email(client, user, monkeypatch):
+    confirm_rates = {
+        **PasswordResetConfirmIPThrottle.THROTTLE_RATES,
+        "password_reset_confirm_ip": "1/hour",
+        "password_reset_confirm_email": "1/hour",
+    }
+    monkeypatch.setattr(
+        PasswordResetConfirmIPThrottle, "THROTTLE_RATES", confirm_rates
+    )
+    monkeypatch.setattr(
+        PasswordResetConfirmEmailThrottle, "THROTTLE_RATES", confirm_rates
+    )
     monkeypatch.setattr(
         PasswordResetConfirmIPThrottle,
         "cache",

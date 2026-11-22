@@ -12,6 +12,9 @@ staticfiles/
 db.sqlite3
 .pytest_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
 # Flutter
 mobile/.dart_tool/
