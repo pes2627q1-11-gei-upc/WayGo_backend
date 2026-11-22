@@ -8,3 +8,12 @@ class FavoriteSerializer(serializers.ModelSerializer):
         model = Favorite
         fields = ["id", "point", "added_at"]
         read_only_fields = ["id", "added_at"]
+
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if Favorite.objects.filter(user=user, point=attrs["point"]).exists():
+            raise serializers.ValidationError({"point": "Ya existe en la lista de favoritos."})
+        return attrs
+
+
