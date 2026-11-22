@@ -180,6 +180,7 @@ def parse_ocpi_charging_point(raw_item: dict) -> bool:
         "number_of_chargers": len(parsed_chargers),
         "speed_category": speed_category,
         "current_type": current_type,
+        "last_updated": datetime.now(tz=dt_timezone.utc),
     }
 
     initial_status = (
