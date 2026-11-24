@@ -1,6 +1,7 @@
 import pytest
 from django.contrib.gis.geos import Point
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.stations.models import Charger, ChargerType, ChargingPoint
@@ -19,6 +20,7 @@ def bcn_charging_point(db):
         name="Test Station",
         address="Test Address, BCN",
         location=Point(2.17694, 41.40361, srid=4326),
+        last_updated=timezone.now(),
         number_of_chargers=1,
         status="OPEN",
         speed_category="Fast",
@@ -85,6 +87,7 @@ class TestChargingPointAPI:
             name="Madrid Station",
             address="Madrid",
             location=Point(-3.70379, 40.41677, srid=4326),
+            last_updated=timezone.now(),
             status="OPEN",
         )
 

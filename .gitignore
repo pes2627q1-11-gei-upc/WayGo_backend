@@ -1,7 +1,7 @@
 # Secretos
 .env
 *.pem
-firebase-*.json
+
 
 # Python / Django
 __pycache__/
@@ -12,6 +12,9 @@ staticfiles/
 db.sqlite3
 .pytest_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
 # Flutter
 mobile/.dart_tool/
@@ -20,6 +23,7 @@ mobile/.flutter-plugins*
 mobile/.packages
 mobile/android/local.properties
 mobile/ios/Pods/
+backend/celerybeat-schedule
 
 # IDE / SO
 .idea/

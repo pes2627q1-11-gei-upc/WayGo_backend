@@ -121,3 +121,32 @@ class IngestionLog(models.Model):
 
     def __str__(self):
         return f"{self.get_feed_display()} ({self.last_synced_at.isoformat()})"
+
+
+class AvailabilityAlert(models.Model):
+    class Kind(models.TextChoices):
+        BIKE = "bike", _("Bike")
+        CHARGING = "charging", _("Charging point")
+
+    user = models.ForeignKey(
+        "users.User", related_name="availability_alerts", on_delete=models.CASCADE
+    )
+    point = models.ForeignKey(
+        MobilityPoint, related_name="availability_alerts", on_delete=models.CASCADE
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    notified_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "point", "kind"],
+                condition=models.Q(active=True),
+                name="unique_active_availability_alert",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.kind} availability at {self.point_id} for {self.user_id}"

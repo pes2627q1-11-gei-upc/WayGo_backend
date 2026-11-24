@@ -13,6 +13,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils.dateparse import parse_datetime
 
+from .availability import notify_available_point
 from .models import BikeStation, Charger, ChargerType, ChargingPoint, IngestionLog
 
 # Locks
@@ -212,6 +213,7 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
         else:
             initial_station_status = ChargingPoint.Status.CLOSE
 
+<<<<<<< HEAD
         stations.append(
             {
                 "point_id": point_id,
@@ -224,6 +226,49 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
                 "current_type": current_type,
                 "initial_status": initial_station_status,
             }
+=======
+    defaults = {
+        "name": name,
+        "address": full_address,
+        "location": Point(lon, lat, srid=4326),
+        "last_updated": datetime.now(tz=dt_timezone.utc),
+        "number_of_chargers": len(parsed_chargers),
+        "speed_category": speed_category,
+        "current_type": current_type,
+    }
+
+    initial_status = (
+        ChargingPoint.Status.OPEN
+        if station_has_available
+        else ChargingPoint.Status.CLOSE
+    )
+
+    station, _ = ChargingPoint.objects.update_or_create(
+        point_id=point_id,
+        defaults=defaults,
+        create_defaults={**defaults, "status": initial_status},
+    )
+
+    active_charger_ids = [c["charger_id"] for c in parsed_chargers]
+    station.chargers.exclude(charger_id__in=active_charger_ids).delete()
+
+    for c_data in parsed_chargers:
+        c_type, _ = ChargerType.objects.get_or_create(
+            charger_id=c_data["standard"],
+            defaults={"name": c_data["standard"]},
+        )
+        charger_defaults = {
+            "charging_point": station,
+            "charger_type": c_type,
+            "power": c_data["power"],
+            "price": 0.0,
+            "schedule": schedule,
+        }
+        Charger.objects.update_or_create(
+            charger_id=c_data["charger_id"],
+            defaults=charger_defaults,
+            create_defaults={**charger_defaults, "status": c_data["initial_status"]},
+>>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
         )
 
     return stations, chargers
@@ -692,6 +737,7 @@ def fetch_static_bicing(self):
     return f"Static Bicing sync complete: {processed_count} stations processed."
 
 
+<<<<<<< HEAD
 @shared_task(
     bind=True,
     autoretry_for=(requests.exceptions.RequestException,),
@@ -699,6 +745,10 @@ def fetch_static_bicing(self):
     max_retries=3,
 )
 def fetch_static_ambici(self):
+=======
+@shared_task
+def fetch_static_ambici():
+>>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
     # API 3: Fetch and create base BikeStation models for AMBici
     url = "https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_bs/es/station_information.json"
     
@@ -812,8 +862,13 @@ def update_dynamic_charging_points(
 
         if page == 1:
             logger.info(f"Starting dynamic EV sync with page_size={page_size}.")
+<<<<<<< HEAD
             now_utc = datetime.now(tz=dt_timezone.utc)
             sync_started_at = now_utc.isoformat()
+=======
+            sync_started = datetime.now(tz=dt_timezone.utc)
+            sync_started_at = sync_started.isoformat()
+>>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
             log = IngestionLog.objects.filter(
                 feed=IngestionLog.FeedType.CHARGING_DYNAMIC
             ).first()
@@ -827,7 +882,13 @@ def update_dynamic_charging_points(
                 fallback_dt = (
                     st_log.last_synced_at
                     if (st_log and st_log.last_synced_at)
+<<<<<<< HEAD
                     else (now_utc - timedelta(hours=24))
+=======
+                    else (sync_started - timedelta(hours=24)).strftime(
+                        "%Y-%m-%dT%H:%M:%SZ"
+                    )
+>>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
                 )
                 date_from = fallback_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -1005,6 +1066,7 @@ def update_dynamic_bicing(self):
         if raw_id is None:
             continue
 
+<<<<<<< HEAD
         bike_types = item.get("num_bikes_available_types", {})
         try:
             mechanical = int(bike_types.get("mechanical", 0))
@@ -1026,6 +1088,49 @@ def update_dynamic_bicing(self):
     updated_count = _bulk_upsert_dynamic_bike_stations(
         updates_by_point_id, feed_updated_at
     )
+=======
+            bike_types = item.get("num_bikes_available_types", {})
+            try:
+                mechanical = int(bike_types.get("mechanical", 0))
+                ebike = int(bike_types.get("ebike", 0))
+                slots = int(item.get("num_docks_available", 0))
+            except (TypeError, ValueError):
+                logger.warning(
+                    f"Skipping Bicing dynamic update for {raw_id}: invalid counts."
+                )
+                continue
+
+            # GBFS status is "IN_SERVICE", "PLANNED", "MAINTENANCE", or "END_OF_LIFE"
+            is_operational = item.get("status") == "IN_SERVICE"
+            point_id = f"bicing_{raw_id}"
+
+            station = BikeStation.objects.filter(point_id=point_id).first()
+            if station is None:
+                continue
+            was_empty = (
+                station.available_mechanical_bikes + station.available_electric_bikes
+                == 0
+            )
+            station.available_mechanical_bikes = mechanical
+            station.available_electric_bikes = ebike
+            station.available_slots = slots
+            station.operational = is_operational
+            station.last_updated = feed_updated_at
+            station.save(
+                update_fields=[
+                    "available_mechanical_bikes",
+                    "available_electric_bikes",
+                    "available_slots",
+                    "operational",
+                    "last_updated",
+                ]
+            )
+            updated_count += 1
+            if was_empty and (mechanical + ebike) > 0:
+                transaction.on_commit(
+                    lambda pid=point_id: notify_available_point.delay("bike", pid)
+                )
+>>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
 
     return f"Dynamic Bicing sync complete: {updated_count} stations updated."
 
