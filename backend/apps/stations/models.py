@@ -20,6 +20,7 @@ class ChargingPoint(MobilityPoint):
     class Status(models.TextChoices):
         OPEN = "OPEN", _("Open")
         CLOSE = "CLOSE", _("Close")
+        UNKNOWN = "UNKNOWN", _("Unknown")
 
     class SpeedCategory(models.TextChoices):
         FAST = "Fast", _("Fast")
@@ -33,7 +34,7 @@ class ChargingPoint(MobilityPoint):
 
     number_of_chargers = models.IntegerField(default=1)
     status = models.CharField(
-        max_length=10, choices=Status.choices, default=Status.OPEN
+        max_length=10, choices=Status.choices, default=Status.UNKNOWN
     )
     speed_category = models.CharField(max_length=20, choices=SpeedCategory.choices)
     current_type = models.CharField(max_length=10, choices=CurrentType.choices)

@@ -72,6 +72,7 @@ services:
     volumes:
       - .:/usr/src/app
       - media_data:/usr/src/app/media
+      - ../.env:/usr/src/app/.env
       # Mount a service account file here when configuring local FCM credentials.
       # - ./firebase-credentials.json:/run/secrets/firebase.json:ro
 
