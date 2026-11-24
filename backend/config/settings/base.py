@@ -94,6 +94,8 @@ CELERY_BROKER_URL = env(
     "CELERY_BROKER_URL",
     default=env("REDIS_URL", default="redis://redis:6379/0"),
 )
+CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default=CELERY_BROKER_URL)
+CELERY_RESULT_EXPIRES = 3600
 
 # Cache (Redis): temporary data such as email verification codes.
 CACHES = {
@@ -205,16 +207,20 @@ BICING_API_TOKEN = env("BICING_API_TOKEN", default="")
 CELERY_BEAT_SCHEDULE = {
     "dynamic-charging-points-t1": {
         "task": "apps.stations.tasks.update_dynamic_charging_points",
-        "schedule": crontab(minute="*/5"),
+        "schedule": crontab(minute="*/5"),  # Every 5m
     },
     "dynamic-bicing-t2": {
         "task": "apps.stations.tasks.update_dynamic_bicing",
-        "schedule": crontab(minute="*/2"),
+        "schedule": crontab(minute="*/2"),  # Every 2m
     },
     "dynamic-ambici-t2": {
         "task": "apps.stations.tasks.update_dynamic_ambici",
-        "schedule": crontab(minute="*/2"),
+        "schedule": crontab(minute="*/2"),  # Every 2m
     },
+    "mark-stale-unknown": {
+            "task": "apps.stations.tasks.mark_stale_charging_points_unknown",
+            "schedule": crontab(minute=0),  # Every hour
+        },
     "static-build-daily": {
         "task": "apps.stations.tasks.trigger_all_static_builds",
         "schedule": crontab(minute=0, hour=3),  # Every day at 3:00 AM
