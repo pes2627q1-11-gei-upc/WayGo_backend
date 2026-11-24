@@ -22,7 +22,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 env = environ.Env(DEBUG=(bool, False))
 # Local development reads the repository-root .env; Compose injects these
 # variables into the container through env_file.
-env_file = BASE_DIR / ".env" if (BASE_DIR / ".env").exists() else BASE_DIR.parent / ".env"
+env_file = (
+    BASE_DIR / ".env" if (BASE_DIR / ".env").exists() else BASE_DIR.parent / ".env"
+)
 environ.Env.read_env(env_file, overwrite=True)
 
 
@@ -231,9 +233,9 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(minute="*/2"),  # Every 2m
     },
     "mark-stale-unknown": {
-            "task": "apps.stations.tasks.mark_stale_charging_points_unknown",
-            "schedule": crontab(minute=0),  # Every hour
-        },
+        "task": "apps.stations.tasks.mark_stale_charging_points_unknown",
+        "schedule": crontab(minute=0),  # Every hour
+    },
     "static-build-daily": {
         "task": "apps.stations.tasks.trigger_all_static_builds",
         "schedule": crontab(minute=0, hour=3),  # Every day at 3:00 AM

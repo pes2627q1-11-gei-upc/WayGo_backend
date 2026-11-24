@@ -13,7 +13,6 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils.dateparse import parse_datetime
 
-from .availability import notify_available_point
 from .models import BikeStation, Charger, ChargerType, ChargingPoint, IngestionLog
 
 # Locks
@@ -54,11 +53,13 @@ OCPI_STATUS_MAP = {
     "UNKNOWN": Charger.Status.UNKNOWN,
 }
 
+
 def is_in_catalonia(lon: float, lat: float) -> bool:
     return (
         CATALONIA_BBOX["min_lon"] <= lon <= CATALONIA_BBOX["max_lon"]
         and CATALONIA_BBOX["min_lat"] <= lat <= CATALONIA_BBOX["max_lat"]
     )
+
 
 def _as_list(value) -> list:
     """Safely normalizes OCPI fields that may arrive as a single dict or a list of dicts."""
@@ -67,6 +68,7 @@ def _as_list(value) -> list:
     if isinstance(value, dict):
         return [value]
     return []
+
 
 def _format_schedule(opening_times: dict | None) -> str:
     if not opening_times:
@@ -81,19 +83,22 @@ def _format_schedule(opening_times: dict | None) -> str:
         )
     return "-"
 
+
 # Partial Task Helpers
+
 
 def _extract_total_pages(response: requests.Response, page_size: int) -> int:
     headers = {k.lower(): v for k, v in response.headers.items()}
     if "total-pages" in headers:
         return max(1, int(headers["total-pages"]))
     if "x-total-pages" in headers:
-            return max(1, int(headers["x-total-pages"]))
+        return max(1, int(headers["x-total-pages"]))
     if "total-count" in headers:
-        return max(1, (int(headers["total-count"]) + page_size - 1)/page_size)
+        return max(1, (int(headers["total-count"]) + page_size - 1) / page_size)
     if "x-total-count" in headers:
-            return max(1, (int(headers["x-total-count"]) + page_size - 1)/page_size)
+        return max(1, (int(headers["x-total-count"]) + page_size - 1) / page_size)
     return 1
+
 
 def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[dict]]:
     stations: list[dict] = []
@@ -113,8 +118,8 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
             continue
 
         if not is_in_catalonia(lon, lat):
-                logger.debug(f"Skipping CP {raw_id}: outside Catalonia ({lon}, {lat}).")
-                continue
+            logger.debug(f"Skipping CP {raw_id}: outside Catalonia ({lon}, {lat}).")
+            continue
 
         evses = _as_list(raw_item.get("evses", []))
         item_chargers: list[dict] = []
@@ -140,7 +145,7 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
                     raw_watts = float(conn.get("max_electric_power") or 0)
                 except (TypeError, ValueError):
                     raw_watts = 0.0
-    
+
                 if raw_watts <= 0:
                     logger.warning(
                         f"Skipping Connector {idx} for EVSE {evse_uid}: invalid max_electric_power."
@@ -149,12 +154,14 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
 
                 power_kw = round(raw_watts / 1000.0, 2)
                 evse_has_valid_charger = True
-    
+
                 standard = str(conn.get("standard") or "UNKNOWN").strip()
                 power_type = str(conn.get("power_type") or "AC").upper()
                 current = "DC" if power_type.startswith("DC") else "AC"
-    
-                charger_uid = evse_uid if len(connectors) == 1 else f"{evse_uid}_{idx + 1}"
+
+                charger_uid = (
+                    evse_uid if len(connectors) == 1 else f"{evse_uid}_{idx + 1}"
+                )
                 item_chargers.append(
                     {
                         "charger_id": f"ev_chg_{charger_uid}",
@@ -165,7 +172,7 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
                         "initial_status": initial_charger_status,
                     }
                 )
-    
+
             if evse_has_valid_charger and raw_evse_status == "AVAILABLE":
                 station_has_available = True
 
@@ -182,7 +189,7 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
 
         currents = {c["current"] for c in item_chargers}
         if "AC" in currents and "DC" in currents:
-                current_type = ChargingPoint.CurrentType.AC_DC
+            current_type = ChargingPoint.CurrentType.AC_DC
         elif "DC" in currents:
             current_type = ChargingPoint.CurrentType.DC
         else:
@@ -194,11 +201,11 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
             full_address = f"{street}, {city}"
         else:
             full_address = street or city or "Dirección no disponible"
-    
+
         name = str(raw_item.get("name") or "").strip()
         if not name:
             name = str(raw_item.get("cpo_name") or f"Punto de carga {raw_id}").strip()
-    
+
         schedule = _format_schedule(raw_item.get("opening_times"))
         point_id = f"ev_{str(raw_id).strip()}"
 
@@ -213,7 +220,6 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
         else:
             initial_station_status = ChargingPoint.Status.CLOSE
 
-<<<<<<< HEAD
         stations.append(
             {
                 "point_id": point_id,
@@ -226,56 +232,12 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
                 "current_type": current_type,
                 "initial_status": initial_station_status,
             }
-=======
-    defaults = {
-        "name": name,
-        "address": full_address,
-        "location": Point(lon, lat, srid=4326),
-        "last_updated": datetime.now(tz=dt_timezone.utc),
-        "number_of_chargers": len(parsed_chargers),
-        "speed_category": speed_category,
-        "current_type": current_type,
-    }
-
-    initial_status = (
-        ChargingPoint.Status.OPEN
-        if station_has_available
-        else ChargingPoint.Status.CLOSE
-    )
-
-    station, _ = ChargingPoint.objects.update_or_create(
-        point_id=point_id,
-        defaults=defaults,
-        create_defaults={**defaults, "status": initial_status},
-    )
-
-    active_charger_ids = [c["charger_id"] for c in parsed_chargers]
-    station.chargers.exclude(charger_id__in=active_charger_ids).delete()
-
-    for c_data in parsed_chargers:
-        c_type, _ = ChargerType.objects.get_or_create(
-            charger_id=c_data["standard"],
-            defaults={"name": c_data["standard"]},
-        )
-        charger_defaults = {
-            "charging_point": station,
-            "charger_type": c_type,
-            "power": c_data["power"],
-            "price": 0.0,
-            "schedule": schedule,
-        }
-        Charger.objects.update_or_create(
-            charger_id=c_data["charger_id"],
-            defaults=charger_defaults,
-            create_defaults={**charger_defaults, "status": c_data["initial_status"]},
->>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
         )
 
     return stations, chargers
 
-def _fetch_and_stage_single_page(
-        run_id: str, page: int, date_from : str | None
-) -> dict:
+
+def _fetch_and_stage_single_page(run_id: str, page: int, date_from: str | None) -> dict:
     url = "https://www.mapareve.es/api/external/v1/locations"
 
     params = {
@@ -294,7 +256,9 @@ def _fetch_and_stage_single_page(
 
     stations, chargers = _parse_static_page_to_dicts(payload)
     stage_key = f"reve:static:stage:{run_id}:page:{page}"
-    cache.set(stage_key, {"stations": stations, "chargers": chargers}, timeout=STAGE_TTL)
+    cache.set(
+        stage_key, {"stations": stations, "chargers": chargers}, timeout=STAGE_TTL
+    )
 
     return {
         "page": page,
@@ -302,7 +266,10 @@ def _fetch_and_stage_single_page(
         "header_total_pages": _extract_total_pages(response, STATIC_PAGE_SIZE),
     }
 
-def _flush_station_and_charger_batch(sorted_stations: list[dict], sorted_chargers: list[dict]):
+
+def _flush_station_and_charger_batch(
+    sorted_stations: list[dict], sorted_chargers: list[dict]
+):
     with transaction.atomic():
         standards = {c["standard"] for c in sorted_chargers}
         existing_types = {
@@ -323,7 +290,9 @@ def _flush_station_and_charger_batch(sorted_stations: list[dict], sorted_charger
 
         active_chargers_by_station: dict[str, set[str]] = {}
         for c in sorted_chargers:
-            active_chargers_by_station.setdefault(c["point_id"], set()).add(c["charger_id"])
+            active_chargers_by_station.setdefault(c["point_id"], set()).add(
+                c["charger_id"]
+            )
 
         for s in sorted_stations:
             station_defaults = {
@@ -340,7 +309,7 @@ def _flush_station_and_charger_batch(sorted_stations: list[dict], sorted_charger
                 create_defaults={
                     **station_defaults,
                     "status": s["initial_status"],
-                    "last_updated": datetime.now(tz=dt_timezone.utc)
+                    "last_updated": datetime.now(tz=dt_timezone.utc),
                 },
             )
             valid_cids = active_chargers_by_station.get(s["point_id"], set())
@@ -379,6 +348,7 @@ def _flush_station_and_charger_batch(sorted_stations: list[dict], sorted_charger
                     "schedule",
                 ],
             )
+
 
 def _bulk_upsert_static_bike_stations(
     parsed_stations: list[dict],
@@ -442,6 +412,7 @@ def _bulk_upsert_static_bike_stations(
 
     return len(parsed_stations)
 
+
 def _bulk_upsert_dynamic_bike_stations(
     updates_by_point_id: dict[str, dict], feed_updated_at: datetime
 ) -> int:
@@ -471,15 +442,17 @@ def _bulk_upsert_dynamic_bike_stations(
                     "available_electric_bikes",
                     "available_slots",
                     "operational",
-                    "last_updated",   
+                    "last_updated",
                 ],
                 batch_size=500,
             )
 
     return len(existing_stations)
 
+
 # Task Sync Helpers
-        
+
+
 @shared_task(
     bind=True,
     autoretry_for=(requests.exceptions.Timeout, requests.exceptions.ConnectionError),
@@ -507,6 +480,7 @@ def fetch_and_stage_static_slice(
         "pages_done": pages_done,
         "header_total_pages": max_header_pages,
     }
+
 
 @shared_task(bind=True)
 def finalize_static_charging_points(
@@ -560,8 +534,12 @@ def finalize_static_charging_points(
             seen_point_ids.update(batch_stations.keys())
             seen_charger_ids.update(batch_chargers.keys())
 
-            sorted_stations = sorted(batch_stations.values(), key=lambda x: x["point_id"])
-            sorted_chargers = sorted(batch_chargers.values(), key=lambda x: x["charger_id"])
+            sorted_stations = sorted(
+                batch_stations.values(), key=lambda x: x["point_id"]
+            )
+            sorted_chargers = sorted(
+                batch_chargers.values(), key=lambda x: x["charger_id"]
+            )
 
             if sorted_stations:
                 _flush_station_and_charger_batch(sorted_stations, sorted_chargers)
@@ -588,13 +566,15 @@ def finalize_static_charging_points(
             "stations_upserted": total_stations_upserted,
             "chargers_upserted": total_chargers_upserted,
         }
-    
+
     finally:
         cache.delete(STATIC_LOCK_KEY)
+
 
 # ==========================================
 # 1. STATIC TASKS
 # ==========================================
+
 
 @shared_task(bind=True)
 def fetch_static_charging_points(self) -> dict:
@@ -612,7 +592,7 @@ def fetch_static_charging_points(self) -> dict:
             feed=IngestionLog.FeedType.CHARGING_STATIC
         ).first()
         date_from = (
-            static_log.last_synced_at.strftime("%Y-%m-%dT%H:%M:%SZ") 
+            static_log.last_synced_at.strftime("%Y-%m-%dT%H:%M:%SZ")
             if (static_log and static_log.last_synced_at)
             else None
         )
@@ -645,7 +625,7 @@ def fetch_static_charging_points(self) -> dict:
         )
 
         chord(header_tasks)(callback)
-        
+
         return {
             "status": "dispatched",
             "run_id": run_id,
@@ -700,9 +680,7 @@ def fetch_static_bicing(self):
             lat = float(item.get("lat"))
             capacity = int(item.get("capacity", 0))
         except (TypeError, ValueError):
-            logger.warning(
-                f"Skipping Bicing station {raw_id}: invalid numeric fields."
-            )
+            logger.warning(f"Skipping Bicing station {raw_id}: invalid numeric fields.")
             continue
 
         if not is_in_catalonia(lon, lat):
@@ -737,7 +715,6 @@ def fetch_static_bicing(self):
     return f"Static Bicing sync complete: {processed_count} stations processed."
 
 
-<<<<<<< HEAD
 @shared_task(
     bind=True,
     autoretry_for=(requests.exceptions.RequestException,),
@@ -745,13 +722,11 @@ def fetch_static_bicing(self):
     max_retries=3,
 )
 def fetch_static_ambici(self):
-=======
-@shared_task
-def fetch_static_ambici():
->>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
     # API 3: Fetch and create base BikeStation models for AMBici
-    url = "https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_bs/es/station_information.json"
-    
+    url = (
+        "https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_bs/es/station_information.json"
+    )
+
     sync_started_at = datetime.now(tz=dt_timezone.utc)
     # log = IngestionLog.objects.filter(feed=IngestionLog.FeedType.AMBICI_STATIC).first()
     # since_ts = log.last_synced_at if log else None
@@ -781,9 +756,7 @@ def fetch_static_ambici():
             lat = float(item.get("lat"))
             capacity = int(item.get("capacity", 0))
         except (TypeError, ValueError):
-            logger.warning(
-                f"Skipping Ambici station {raw_id}: invalid numeric fields."
-            )
+            logger.warning(f"Skipping Ambici station {raw_id}: invalid numeric fields.")
             continue
 
         if not is_in_catalonia(lon, lat):
@@ -801,7 +774,7 @@ def fetch_static_ambici():
                 "capacity": capacity,
             }
         )
-    
+
     processed_count = _bulk_upsert_static_bike_stations(
         parsed_stations, BikeStation.SystemType.AMBICI, feed_updated_at
     )
@@ -816,7 +789,7 @@ def fetch_static_ambici():
         )
 
     return f"Static Ambici sync complete: {processed_count} stations processed."
-    
+
 
 @shared_task(bind=True)
 def trigger_all_static_builds(self):
@@ -835,6 +808,7 @@ def trigger_all_static_builds(self):
 # ==========================================
 # 2. DYNAMIC TASKS
 # ==========================================
+
 
 @shared_task(
     bind=True,
@@ -862,13 +836,8 @@ def update_dynamic_charging_points(
 
         if page == 1:
             logger.info(f"Starting dynamic EV sync with page_size={page_size}.")
-<<<<<<< HEAD
             now_utc = datetime.now(tz=dt_timezone.utc)
             sync_started_at = now_utc.isoformat()
-=======
-            sync_started = datetime.now(tz=dt_timezone.utc)
-            sync_started_at = sync_started.isoformat()
->>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
             log = IngestionLog.objects.filter(
                 feed=IngestionLog.FeedType.CHARGING_DYNAMIC
             ).first()
@@ -882,13 +851,7 @@ def update_dynamic_charging_points(
                 fallback_dt = (
                     st_log.last_synced_at
                     if (st_log and st_log.last_synced_at)
-<<<<<<< HEAD
                     else (now_utc - timedelta(hours=24))
-=======
-                    else (sync_started - timedelta(hours=24)).strftime(
-                        "%Y-%m-%dT%H:%M:%SZ"
-                    )
->>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
                 )
                 date_from = fallback_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -975,7 +938,9 @@ def update_dynamic_charging_points(
                     q_filter |= Q(charger_id=base_id) | Q(
                         charger_id__startswith=f"{base_id}_"
                     )
-                page_updated += Charger.objects.filter(q_filter).update(status=status_val)
+                page_updated += Charger.objects.filter(q_filter).update(
+                    status=status_val
+                )
 
             if active_station_ids:
                 ChargingPoint.objects.filter(
@@ -1066,7 +1031,6 @@ def update_dynamic_bicing(self):
         if raw_id is None:
             continue
 
-<<<<<<< HEAD
         bike_types = item.get("num_bikes_available_types", {})
         try:
             mechanical = int(bike_types.get("mechanical", 0))
@@ -1088,49 +1052,6 @@ def update_dynamic_bicing(self):
     updated_count = _bulk_upsert_dynamic_bike_stations(
         updates_by_point_id, feed_updated_at
     )
-=======
-            bike_types = item.get("num_bikes_available_types", {})
-            try:
-                mechanical = int(bike_types.get("mechanical", 0))
-                ebike = int(bike_types.get("ebike", 0))
-                slots = int(item.get("num_docks_available", 0))
-            except (TypeError, ValueError):
-                logger.warning(
-                    f"Skipping Bicing dynamic update for {raw_id}: invalid counts."
-                )
-                continue
-
-            # GBFS status is "IN_SERVICE", "PLANNED", "MAINTENANCE", or "END_OF_LIFE"
-            is_operational = item.get("status") == "IN_SERVICE"
-            point_id = f"bicing_{raw_id}"
-
-            station = BikeStation.objects.filter(point_id=point_id).first()
-            if station is None:
-                continue
-            was_empty = (
-                station.available_mechanical_bikes + station.available_electric_bikes
-                == 0
-            )
-            station.available_mechanical_bikes = mechanical
-            station.available_electric_bikes = ebike
-            station.available_slots = slots
-            station.operational = is_operational
-            station.last_updated = feed_updated_at
-            station.save(
-                update_fields=[
-                    "available_mechanical_bikes",
-                    "available_electric_bikes",
-                    "available_slots",
-                    "operational",
-                    "last_updated",
-                ]
-            )
-            updated_count += 1
-            if was_empty and (mechanical + ebike) > 0:
-                transaction.on_commit(
-                    lambda pid=point_id: notify_available_point.delay("bike", pid)
-                )
->>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
 
     return f"Dynamic Bicing sync complete: {updated_count} stations updated."
 
@@ -1187,12 +1108,13 @@ def update_dynamic_ambici(self):
             "slots": slots,
             "operational": is_operational,
         }
-        
+
     updated_count = _bulk_upsert_dynamic_bike_stations(
         updates_by_point_id, feed_updated_at
     )
 
     return f"Dynamic Ambici sync complete: {updated_count} stations updated."
+
 
 @shared_task(bind=True)
 def mark_stale_charging_points_unknown(self) -> dict:
@@ -1208,9 +1130,13 @@ def mark_stale_charging_points_unknown(self) -> dict:
             return {"stale_stations": 0, "stale_chargers": 0}
 
         chargers_marked = (
-            Charger.objects.filter(charging_point_id__in=stale_pks).exclude(status=Charger.Status.UNKNOWN).update(status=Charger.Status.UNKNOWN)
+            Charger.objects.filter(charging_point_id__in=stale_pks)
+            .exclude(status=Charger.Status.UNKNOWN)
+            .update(status=Charger.Status.UNKNOWN)
         )
-        stations_marked = ChargingPoint.objects.filter(pk__in=stale_pks).update(status=ChargingPoint.Status.UNKNOWN)
+        stations_marked = ChargingPoint.objects.filter(pk__in=stale_pks).update(
+            status=ChargingPoint.Status.UNKNOWN
+        )
 
         return {
             "stale_stations": stations_marked,

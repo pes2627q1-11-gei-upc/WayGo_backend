@@ -72,11 +72,8 @@ services:
     volumes:
       - .:/usr/src/app
       - media_data:/usr/src/app/media
-<<<<<<< HEAD
       - ../.env:/usr/src/app/.env
-=======
       # Mount a service account file here when configuring local FCM credentials.
->>>>>>> 7277ebd0052edf0ffb6c5bfbadff4e8a88c2b4e8
       # - ./firebase-credentials.json:/run/secrets/firebase.json:ro
 
   celery_worker:

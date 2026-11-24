@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
 from unittest.mock import MagicMock, patch
 
 from django.contrib.gis.geos import Point
@@ -14,17 +15,16 @@ from apps.stations.models import (
 )
 from apps.stations.tasks import (
     DYNAMIC_LOCK_KEY,
-    STATIC_LOCK_KEY,
     STALE_THRESHOLD,
-    OVERLAP_WINDOW,
+    STATIC_LOCK_KEY,
     fetch_static_ambici,
     fetch_static_bicing,
     fetch_static_charging_points,
+    mark_stale_charging_points_unknown,
     trigger_all_static_builds,
     update_dynamic_ambici,
     update_dynamic_bicing,
     update_dynamic_charging_points,
-    mark_stale_charging_points_unknown,
 )
 
 
@@ -70,7 +70,9 @@ class StationSyncTasksTests(TestCase):
             status=ChargingPoint.Status.CLOSE,
             last_updated=datetime(2026, 1, 1, tzinfo=dt_timezone.utc),
         )
-        ctype = ChargerType.objects.create(charger_id="IEC_62196_T2", name="IEC_62196_T2")
+        ctype = ChargerType.objects.create(
+            charger_id="IEC_62196_T2", name="IEC_62196_T2"
+        )
         Charger.objects.create(
             charger_id="ev_chg_evse_existing",
             charging_point=existing_station,
@@ -183,7 +185,9 @@ class StationSyncTasksTests(TestCase):
         # Existing station updated metadata, kept live status, and removed obsolete plug
         existing_station.refresh_from_db()
         self.assertEqual(existing_station.name, "Updated Plaza Catalunya")
-        self.assertEqual(existing_station.speed_category, ChargingPoint.SpeedCategory.FAST)
+        self.assertEqual(
+            existing_station.speed_category, ChargingPoint.SpeedCategory.FAST
+        )
         self.assertEqual(existing_station.status, ChargingPoint.Status.CLOSE)
         self.assertFalse(
             Charger.objects.filter(charger_id="ev_chg_obsolete_plug").exists()
@@ -195,7 +199,9 @@ class StationSyncTasksTests(TestCase):
         # Brand-new station seeded initial status OPEN and split 2 connectors cleanly
         new_station = ChargingPoint.objects.get(point_id="ev_0002")
         self.assertEqual(new_station.status, ChargingPoint.Status.OPEN)
-        self.assertEqual(new_station.speed_category, ChargingPoint.SpeedCategory.SUPER_FAST)
+        self.assertEqual(
+            new_station.speed_category, ChargingPoint.SpeedCategory.SUPER_FAST
+        )
         self.assertEqual(new_station.current_type, ChargingPoint.CurrentType.DC)
         self.assertEqual(new_station.chargers.count(), 2)
         self.assertEqual(
@@ -220,7 +226,9 @@ class StationSyncTasksTests(TestCase):
     # ==========================================================================
 
     @patch("apps.stations.tasks.requests.get")
-    def test_fetch_static_bicing_bulk_upsert_and_preserves_dynamic_counts(self, mock_get):
+    def test_fetch_static_bicing_bulk_upsert_and_preserves_dynamic_counts(
+        self, mock_get
+    ):
         existing = BikeStation.objects.create(
             point_id="bicing_1",
             name="Old Bicing Name",
@@ -287,7 +295,9 @@ class StationSyncTasksTests(TestCase):
         self.assertEqual(created.capacity, 30)
         self.assertEqual(created.available_slots, 0)
         self.assertTrue(
-            IngestionLog.objects.filter(feed=IngestionLog.FeedType.BICING_STATIC).exists()
+            IngestionLog.objects.filter(
+                feed=IngestionLog.FeedType.BICING_STATIC
+            ).exists()
         )
 
     # ==========================================================================
@@ -331,7 +341,9 @@ class StationSyncTasksTests(TestCase):
         self.assertEqual(st.name, "Estació Cornellà")
         self.assertEqual(st.capacity, 18)
         self.assertTrue(
-            IngestionLog.objects.filter(feed=IngestionLog.FeedType.AMBICI_STATIC).exists()
+            IngestionLog.objects.filter(
+                feed=IngestionLog.FeedType.AMBICI_STATIC
+            ).exists()
         )
 
     # ==========================================================================
