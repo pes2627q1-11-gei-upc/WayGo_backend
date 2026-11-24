@@ -13,6 +13,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils.dateparse import parse_datetime
 
+from .availability import notify_available_point
 from .models import BikeStation, Charger, ChargerType, ChargingPoint, IngestionLog
 
 # Locks
@@ -420,6 +421,7 @@ def _bulk_upsert_dynamic_bike_stations(
         return 0
 
     sorted_ids = sorted(updates_by_point_id.keys())
+    newly_available_pids: list[str] = []
 
     with transaction.atomic():
         existing_stations = list(
@@ -428,11 +430,18 @@ def _bulk_upsert_dynamic_bike_stations(
 
         for station in existing_stations:
             data = updates_by_point_id[station.point_id]
+            was_empty = (
+                station.available_mechanical_bikes + station.available_electric_bikes
+                == 0
+            )
             station.available_mechanical_bikes = data["mechanical"]
             station.available_electric_bikes = data["ebike"]
             station.available_slots = data["slots"]
             station.operational = data["operational"]
             station.last_updated = feed_updated_at
+
+            if was_empty and (data["mechanical"] + data["ebike"]) > 0:
+                newly_available_pids.append(station.point_id)
 
         if existing_stations:
             BikeStation.objects.bulk_update(
@@ -445,6 +454,11 @@ def _bulk_upsert_dynamic_bike_stations(
                     "last_updated",
                 ],
                 batch_size=500,
+            )
+
+        for pid in newly_available_pids:
+            transaction.on_commit(
+                lambda pid=pid: notify_available_point.delay("bike", pid)
             )
 
     return len(existing_stations)
@@ -931,6 +945,21 @@ def update_dynamic_charging_points(
                 closed_station_ids.add(point_id)
 
         with transaction.atomic():
+            newly_available_station_ids: list[str] = []
+            if active_station_ids:
+                sorted_active = sorted(active_station_ids)
+                already_available_stations = set(
+                    Charger.objects.filter(
+                        charging_point_id__in=sorted_active,
+                        status=Charger.Status.AVAILABLE,
+                    ).values_list("charging_point_id", flat=True)
+                )
+                newly_available_station_ids = [
+                    pid
+                    for pid in sorted_active
+                    if pid not in already_available_stations
+                ]
+
             for status_val in sorted(chargers_by_status.keys()):
                 base_ids = sorted(set(chargers_by_status[status_val]))
                 q_filter = Q()
@@ -949,6 +978,10 @@ def update_dynamic_charging_points(
                     status=ChargingPoint.Status.OPEN,
                     last_updated=now_ts,
                 )
+                for pid in newly_available_station_ids:
+                    transaction.on_commit(
+                        lambda pid=pid: notify_available_point.delay("charging", pid)
+                    )
 
             if closed_station_ids:
                 ChargingPoint.objects.filter(
