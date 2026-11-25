@@ -3,7 +3,7 @@ from django.contrib.gis.geos import Point
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.stations.models import BikeStation, ChargingPoint
+from apps.stations.models import BikeStation, Charger, ChargerType, ChargingPoint
 
 
 @pytest.fixture
@@ -134,3 +134,38 @@ def test_radio_por_defecto_es_1500(punto_cercano_y_lejano, settings):
     resultados = response.data["results"]
     assert len(resultados) == 1
     assert resultados[0]["point_id"] == "test-cerca"
+
+
+@pytest.mark.django_db
+def test_available_chargers_cuenta_solo_los_disponibles(
+    punto_cercano_y_lejano, settings
+):
+    settings.CALIU_API_KEY = "clave-correcta"
+    tipo = ChargerType.objects.create(charger_id="tipo-test", name="Tipo de prueba")
+    cp = ChargingPoint.objects.get(point_id="test-cerca")
+    Charger.objects.create(
+        charger_id="charger-disponible",
+        charging_point=cp,
+        charger_type=tipo,
+        power=22.0,
+        schedule="24h",
+        status=Charger.Status.AVAILABLE,
+    )
+    Charger.objects.create(
+        charger_id="charger-ocupado",
+        charging_point=cp,
+        charger_type=tipo,
+        power=22.0,
+        schedule="24h",
+        status=Charger.Status.OCCUPIED,
+    )
+
+    client = APIClient()
+    response = client.get(
+        URL,
+        {"lat": 41.3871, "lon": 2.1701, "radius": 100},
+        HTTP_X_API_KEY="clave-correcta",
+    )
+
+    resultados = response.data["results"]
+    assert resultados[0]["available_chargers"] == 1

@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from apps.partners.utils import build_maps_url
-from apps.stations.models import BikeStation
+from apps.stations.models import BikeStation, Charger
 
 
 class NearbyMobilityPointSerializer(serializers.Serializer):
@@ -31,6 +31,9 @@ class NearbyMobilityPointSerializer(serializers.Serializer):
                 "status": instance.status,
                 "speed_category": instance.speed_category,
                 "current_type": instance.current_type,
+                "available_chargers": instance.chargers.filter(
+                    status=Charger.Status.AVAILABLE
+                ).count(),
             }
 
 
