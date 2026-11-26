@@ -1,5 +1,4 @@
 from django.contrib.gis.geos import Point
-from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -126,8 +125,7 @@ class StationFilterTests(APITestCase):
     def _extract_ids(self, response_data):
         """Helper to pull point_id values out of a GeoJSON FeatureCollection."""
         return [
-            feature["properties"]["point_id"]
-            for feature in response_data["features"]
+            feature["properties"]["point_id"] for feature in response_data["features"]
         ]
 
     # --- ChargerType Endpoint Tests ---

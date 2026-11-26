@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .alert_views import AvailabilityAlertCreateView, AvailabilityAlertDeleteView
-from .views import BikeStationViewSet, ChargingPointViewSet, ChargerTypeViewSet
+from .views import BikeStationViewSet, ChargerTypeViewSet, ChargingPointViewSet
 
 router = DefaultRouter()
 router.register(r"charging-points", ChargingPointViewSet, basename="charging-point")

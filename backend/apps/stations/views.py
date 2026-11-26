@@ -1,7 +1,5 @@
 from django.http import Http404
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework_gis.filters import InBBoxFilter
-from .filters import BikeStationFilter, ChargingPointFilter
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -12,8 +10,10 @@ from drf_spectacular.utils import (
 from rest_framework import viewsets
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
+from rest_framework_gis.filters import InBBoxFilter
 
-from .models import BikeStation, ChargingPoint, ChargerType
+from .filters import BikeStationFilter, ChargingPointFilter
+from .models import BikeStation, ChargerType, ChargingPoint
 from .serializers import (
     BikeStationDetailSerializer,
     BikeStationListSerializer,
@@ -109,6 +109,7 @@ class BikeStationViewSet(viewsets.ReadOnlyModelViewSet):
             raise NotFound(
                 detail="La estación de bicicletas solicitada no existe o el identificador es inválido."
             ) from None
+
 
 @extend_schema(
     summary="List Charger Types",
