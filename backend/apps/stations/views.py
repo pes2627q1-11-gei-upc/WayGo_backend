@@ -1,4 +1,5 @@
 from django.http import Http404
+from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -11,10 +12,12 @@ from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework_gis.filters import InBBoxFilter
 
-from .models import BikeStation, ChargingPoint
+from .filters import BikeStationFilter, ChargingPointFilter
+from .models import BikeStation, ChargerType, ChargingPoint
 from .serializers import (
     BikeStationDetailSerializer,
     BikeStationListSerializer,
+    ChargerTypeSerializer,
     ChargingPointDetailSerializer,
     ChargingPointListSerializer,
 )
@@ -51,7 +54,8 @@ class ChargingPointViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [AllowAny]
     # Filtro espacial nativo de DRF-GIS
     bbox_filter_field = "location"
-    filter_backends = (InBBoxFilter,)
+    filter_backends = (InBBoxFilter, DjangoFilterBackend)
+    filterset_class = ChargingPointFilter
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -90,7 +94,8 @@ class BikeStationViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = BikeStation.objects.all()
     permission_classes = [AllowAny]
     bbox_filter_field = "location"
-    filter_backends = (InBBoxFilter,)
+    filter_backends = (InBBoxFilter, DjangoFilterBackend)
+    filterset_class = BikeStationFilter
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -104,3 +109,13 @@ class BikeStationViewSet(viewsets.ReadOnlyModelViewSet):
             raise NotFound(
                 detail="La estación de bicicletas solicitada no existe o el identificador es inválido."
             ) from None
+
+
+@extend_schema(
+    summary="List Charger Types",
+    description="Returns all available charger/connector types to populate frontend filter options.",
+)
+class ChargerTypeViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = ChargerType.objects.all()
+    serializer_class = ChargerTypeSerializer
+    permission_classes = [AllowAny]
