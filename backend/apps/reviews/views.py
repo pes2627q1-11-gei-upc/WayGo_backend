@@ -7,7 +7,11 @@ from apps.stations.models import BikeStation, ChargingPoint
 from apps.users.permissions import IsRegisteredUser
 
 from .models import Review
-from .serializers import ReviewCreateSerializer, ReviewReadSerializer
+from .serializers import (
+    ReviewCreateSerializer,
+    ReviewReadSerializer,
+    ReviewUpdateSerializer,
+)
 
 
 class ReviewCreateView(generics.CreateAPIView):
@@ -61,3 +65,27 @@ class ReviewListByPointView(generics.ListAPIView):
             .select_related("user", "point")
             .order_by("-created_at")
         )
+
+
+class ReviewUpdateView(generics.UpdateAPIView):
+    serializer_class = ReviewUpdateSerializer
+    permission_classes = [IsRegisteredUser]
+    http_method_names = ["patch", "options"]
+
+    def get_queryset(self):
+        return Review.objects.filter(user=self.request.user).select_related(
+            "user", "point"
+        )
+
+    @extend_schema(
+        tags=["Reviews"],
+        summary="Editar una ressenya pròpia",
+        description=(
+            "Modifica parcialment la puntuació o el comentari d'una ressenya "
+            "de l'usuari autenticat."
+        ),
+        request=ReviewUpdateSerializer(partial=True),
+        responses=ReviewReadSerializer,
+    )
+    def patch(self, request, *args, **kwargs):
+        return super().patch(request, *args, **kwargs)

@@ -15,6 +15,10 @@ def review_list_url(point_id):
     return reverse("review-list-by-point", args=[point_id])
 
 
+def review_update_url(review_id):
+    return reverse("review-update", args=[review_id])
+
+
 @pytest.fixture
 def user(db):
     return User.objects.create_user(
@@ -201,3 +205,103 @@ def test_list_reviews_for_unknown_point_returns_404():
     response = APIClient().get(review_list_url("missing"))
 
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_owner_can_patch_rating_only(auth_client, user, bike_station):
+    review = Review.objects.create(
+        point=bike_station, user=user, rating=2, comment="Original"
+    )
+
+    response = auth_client.patch(
+        review_update_url(review.id), {"rating": 5}, format="json"
+    )
+
+    assert response.status_code == 200
+    review.refresh_from_db()
+    assert review.rating == 5
+    assert review.comment == "Original"
+
+
+@pytest.mark.django_db
+def test_owner_can_patch_comment_only(auth_client, user, bike_station):
+    review = Review.objects.create(
+        point=bike_station, user=user, rating=4, comment="Original"
+    )
+
+    response = auth_client.patch(
+        review_update_url(review.id), {"comment": "Updated"}, format="json"
+    )
+
+    assert response.status_code == 200
+    review.refresh_from_db()
+    assert review.rating == 4
+    assert review.comment == "Updated"
+
+
+@pytest.mark.django_db
+def test_user_cannot_patch_another_users_review(user, bike_station):
+    owner = User.objects.create_user(
+        email="owner@waygo.com",
+        username="owner",
+        name="Owner",
+        password="TestPassword123!",
+        is_active=True,
+    )
+    review = Review.objects.create(
+        point=bike_station, user=owner, rating=4, comment="Keep this"
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.patch(
+        review_update_url(review.id), {"rating": 1}, format="json"
+    )
+
+    assert response.status_code == 404
+    review.refresh_from_db()
+    assert review.rating == 4
+    assert review.comment == "Keep this"
+
+
+@pytest.mark.parametrize("rating", [0, 6])
+@pytest.mark.django_db
+def test_invalid_rating_does_not_change_existing_review(
+    auth_client, user, bike_station, rating
+):
+    review = Review.objects.create(
+        point=bike_station, user=user, rating=3, comment="Keep this"
+    )
+
+    response = auth_client.patch(
+        review_update_url(review.id), {"rating": rating}, format="json"
+    )
+
+    assert response.status_code == 400
+    review.refresh_from_db()
+    assert review.rating == 3
+    assert review.comment == "Keep this"
+
+
+@pytest.mark.django_db
+def test_patch_review_requires_authentication(user, bike_station):
+    review = Review.objects.create(point=bike_station, user=user, rating=3)
+
+    response = APIClient().patch(
+        review_update_url(review.id), {"rating": 4}, format="json"
+    )
+
+    assert response.status_code == 401
+    review.refresh_from_db()
+    assert review.rating == 3
+
+
+@pytest.mark.django_db
+def test_patch_does_not_allow_put(auth_client, user, bike_station):
+    review = Review.objects.create(point=bike_station, user=user, rating=3)
+
+    response = auth_client.put(
+        review_update_url(review.id), {"rating": 4}, format="json"
+    )
+
+    assert response.status_code == 405

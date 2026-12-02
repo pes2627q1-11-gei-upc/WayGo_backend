@@ -1,9 +1,10 @@
 from django.urls import path
 
-from .views import ReviewCreateView, ReviewListByPointView
+from .views import ReviewCreateView, ReviewListByPointView, ReviewUpdateView
 
 urlpatterns = [
     path("", ReviewCreateView.as_view(), name="review-create"),
+    path("<int:pk>/edit/", ReviewUpdateView.as_view(), name="review-update"),
     path(
         "<str:point_id>/",
         ReviewListByPointView.as_view(),
