@@ -85,6 +85,7 @@ class BikeStationDetailSerializer(GeoFeatureModelSerializer):
             "last_updated",
         ]
 
+
 class MobilityPointSuggestionSerializer(serializers.ModelSerializer):
     kind = serializers.SerializerMethodField()
     latitude = serializers.FloatField(source="location.y", read_only=True)

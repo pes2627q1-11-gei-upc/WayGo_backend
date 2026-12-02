@@ -8,8 +8,6 @@ from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import BikeStation, ChargingPoint
-
 from apps.stations.models import (
     BikeStation,
     Charger,
@@ -706,24 +704,23 @@ class StationSyncTasksTests(TestCase):
         self.assertEqual(st.status, ChargingPoint.Status.UNKNOWN)
         self.assertIsNotNone(st.last_updated)
 
-
     # ==========================================================================
     # 9. OTHER
     # ==========================================================================
 
     def test_invalid_bbox_returns_normalized_400(self):
-            response = self.client.get(
-                "/api/v1/stations/charging-points/",
-                {"in_bbox": "invalid_coords"},
-            )
-            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-            self.assertIn("detail", response.data)
-            self.assertIn("in_bbox", response.data["errors"])
-
+        response = self.client.get(
+            "/api/v1/stations/charging-points/",
+            {"in_bbox": "invalid_coords"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("detail", response.data)
+        self.assertIn("in_bbox", response.data["errors"])
 
     # ==========================================================================
     # 10. Search Endpoint
     # ==========================================================================
+
 
 class MobilityPointSearchTests(APITestCase):
     def setUp(self):
@@ -807,7 +804,9 @@ class MobilityPointSearchTests(APITestCase):
 
     def test_search_filter_by_kind(self):
         """Passing kind=bike returns only matching BikeStation suggestions."""
-        response = self.client.get(self.search_url, {"q": "diagonal", "kind": "bike_station"})
+        response = self.client.get(
+            self.search_url, {"q": "diagonal", "kind": "bike_station"}
+        )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual([item["point_id"] for item in response.data], ["bs_diag_2"])
 

@@ -1,3 +1,4 @@
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.http import Http404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
@@ -9,9 +10,8 @@ from drf_spectacular.utils import (
 )
 from rest_framework import viewsets
 from rest_framework.exceptions import NotFound, ValidationError
-from rest_framework.permissions import AllowAny
 from rest_framework.generics import ListAPIView
-from django.db.models import Case, IntegerField, Q, Value, When
+from rest_framework.permissions import AllowAny
 
 from .filters import BikeStationFilter, ChargingPointFilter, SafeInBBoxFilter
 from .models import BikeStation, ChargerType, ChargingPoint, MobilityPoint
@@ -153,19 +153,20 @@ class ChargerTypeViewSet(viewsets.ReadOnlyModelViewSet):
             description="Optional filter to return only a specific kind of station.",
         ),
         OpenApiParameter(
-                name="limit",
-                type=OpenApiTypes.INT,
-                location=OpenApiParameter.QUERY,
-                required=False,
-                default=15,
-                description="Maximum number of results to return (between 1 and 100, default 15).",
-            ),
+            name="limit",
+            type=OpenApiTypes.INT,
+            location=OpenApiParameter.QUERY,
+            required=False,
+            default=15,
+            description="Maximum number of results to return (between 1 and 100, default 15).",
+        ),
     ],
     responses={
         200: MobilityPointSuggestionSerializer(many=True),
         400: OpenApiResponse(
             description="Parámetros de consulta inválidos (p. ej., q demasiado corto o limit fuera de rango)."
-        )},
+        ),
+    },
 )
 class MobilityPointSuggestionView(ListAPIView):
     serializer_class = MobilityPointSuggestionSerializer
@@ -184,14 +185,12 @@ class MobilityPointSuggestionView(ListAPIView):
         except ValueError:
             raise ValidationError(
                 {"limit": "El parámetro 'limit' debe ser un número entero."}
-            )
-        if (limit < 1):
+            ) from None
+        if limit < 1:
             raise ValidationError(
-                {
-                    "limit": f"El parámetro 'limit' debe ser al menos 1."
-                }
+                {"limit": "El parámetro 'limit' debe ser al menos 1."}
             )
-        return (min(limit, self.MAX_LIMIT))
+        return min(limit, self.MAX_LIMIT)
 
     def rank_results(self, queryset, query: str, user):
         return queryset.annotate(
@@ -210,9 +209,9 @@ class MobilityPointSuggestionView(ListAPIView):
         if len(query) < 2:
             return MobilityPoint.objects.none()
 
-        qs = MobilityPoint.objects.select_related("chargingpoint", "bikestation").filter(
-            Q(name__icontains=query) | Q(address__icontains=query)
-        )
+        qs = MobilityPoint.objects.select_related(
+            "chargingpoint", "bikestation"
+        ).filter(Q(name__icontains=query) | Q(address__icontains=query))
 
         kind = self.request.query_params.get("kind")
         if kind == "charging_point":

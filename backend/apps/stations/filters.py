@@ -1,8 +1,9 @@
 import django_filters
-
-from .models import BikeStation, Charger, ChargerType, ChargingPoint
 from rest_framework.exceptions import ValidationError
 from rest_framework_gis.filters import InBBoxFilter
+
+from .models import BikeStation, Charger, ChargerType, ChargingPoint
+
 
 class SafeInBBoxFilter(InBBoxFilter):
     def get_filter_bbox(self, request):
@@ -13,22 +14,22 @@ class SafeInBBoxFilter(InBBoxFilter):
         try:
             parts = [float(x) for x in bbox_string.split(",")]
         except ValueError:
-            raise ValidationError(
-                {"in_bbox": "Formato inválido."}
-            )
+            raise ValidationError({"in_bbox": "Formato inválido."}) from None
 
         if len(parts) != 4:
-            raise ValidationError(
-                {"in_bbox": "Se requieren 4 coordenadas."}
-            )
+            raise ValidationError({"in_bbox": "Se requieren 4 coordenadas."})
 
         m_lon, m_lat, M_lon, M_lat = parts
-        if not(-180 <= m_lon <= 180 and -90 <= m_lat <= 90 and -180 <= M_lon <= 180 and -90 <= M_lat <= 90):
-            raise ValidationError(
-                {"in_bbox": "Fuera de rangos válidos."}
-            )
+        if not (
+            -180 <= m_lon <= 180
+            and -90 <= m_lat <= 90
+            and -180 <= M_lon <= 180
+            and -90 <= M_lat <= 90
+        ):
+            raise ValidationError({"in_bbox": "Fuera de rangos válidos."})
 
         return super().get_filter_bbox(request)
+
 
 class ChargingPointFilter(django_filters.FilterSet):
     # --- Direct ChargingPoint Choice Fields (Multi-select) ---

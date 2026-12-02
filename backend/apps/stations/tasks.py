@@ -68,11 +68,13 @@ def is_in_catalonia(lon: float, lat: float) -> bool:
         and CATALONIA_BBOX["min_lat"] <= lat <= CATALONIA_BBOX["max_lat"]
     )
 
+
 def is_in_barcelona(lon: float, lat: float) -> bool:
     return (
         BARCELONA_BBOX["min_lon"] <= lon <= BARCELONA_BBOX["max_lon"]
         and BARCELONA_BBOX["min_lat"] <= lat <= BARCELONA_BBOX["max_lat"]
     )
+
 
 def _as_list(value) -> list:
     """Safely normalizes OCPI fields that may arrive as a single dict or a list of dicts."""
