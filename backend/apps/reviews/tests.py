@@ -1,0 +1,138 @@
+import pytest
+from django.contrib.gis.geos import Point
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from apps.stations.models import BikeStation, ChargingPoint
+from apps.users.models import User
+
+from .models import Review
+
+URL = reverse("review-create")
+
+
+@pytest.fixture
+def user(db):
+    return User.objects.create_user(
+        email="reviewer@waygo.com",
+        username="reviewer",
+        name="Reviewer",
+        password="TestPassword123!",
+        is_active=True,
+    )
+
+
+@pytest.fixture
+def auth_client(user):
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+@pytest.fixture
+def bike_station(db):
+    return BikeStation.objects.create(
+        point_id="review-bike",
+        name="Bike station",
+        address="Test street",
+        location=Point(2.17, 41.38, srid=4326),
+        available_electric_bikes=1,
+        available_mechanical_bikes=2,
+        available_slots=3,
+        capacity=6,
+        system="Bicing",
+        operational=True,
+        last_updated="2026-01-01T00:00:00Z",
+    )
+
+
+@pytest.fixture
+def charging_point(db):
+    return ChargingPoint.objects.create(
+        point_id="review-charger",
+        name="Charging point",
+        address="Test avenue",
+        location=Point(2.18, 41.39, srid=4326),
+        number_of_chargers=2,
+        status="OPEN",
+        speed_category="Fast",
+        current_type="AC",
+        last_updated="2026-01-01T00:00:00Z",
+    )
+
+
+@pytest.mark.django_db
+def test_create_review_for_bike_station_returns_username_and_server_date(
+    auth_client, user, bike_station
+):
+    response = auth_client.post(
+        URL,
+        {"point_id": bike_station.point_id, "rating": 5, "comment": "Molt bé"},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    assert response.data["username"] == user.username
+    assert response.data["point_id"] == bike_station.point_id
+    assert response.data["rating"] == 5
+    assert response.data["comment"] == "Molt bé"
+    assert response.data["date"]
+    assert Review.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_create_review_for_charging_point_without_comment(auth_client, charging_point):
+    response = auth_client.post(
+        URL,
+        {"point_id": charging_point.point_id, "rating": 4},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    assert response.data["comment"] == ""
+    assert Review.objects.get().point_id == charging_point.point_id
+
+
+@pytest.mark.parametrize("rating", [0, 6])
+@pytest.mark.django_db
+def test_rating_out_of_range_is_rejected(auth_client, bike_station, rating):
+    response = auth_client.post(
+        URL,
+        {"point_id": bike_station.point_id, "rating": rating},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert Review.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_unknown_point_is_rejected(auth_client):
+    response = auth_client.post(
+        URL, {"point_id": "missing", "rating": 3}, format="json"
+    )
+    assert response.status_code == 400
+    assert Review.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_guest_cannot_publish_review(bike_station):
+    client = APIClient()
+    guest = client.post(reverse("guest-session"), {}, format="json")
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {guest.data['access']}")
+
+    response = client.post(
+        URL, {"point_id": bike_station.point_id, "rating": 3}, format="json"
+    )
+
+    assert response.status_code == 403
+    assert Review.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_unauthenticated_user_cannot_publish_review(bike_station):
+    response = APIClient().post(
+        URL, {"point_id": bike_station.point_id, "rating": 3}, format="json"
+    )
+    assert response.status_code == 401
+    assert Review.objects.count() == 0
