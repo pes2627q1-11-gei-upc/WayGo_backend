@@ -258,9 +258,7 @@ def test_user_cannot_patch_another_users_review(user, bike_station):
     client = APIClient()
     client.force_authenticate(user=user)
 
-    response = client.patch(
-        review_update_url(review.id), {"rating": 1}, format="json"
-    )
+    response = client.patch(review_update_url(review.id), {"rating": 1}, format="json")
 
     assert response.status_code == 404
     review.refresh_from_db()
