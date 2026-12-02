@@ -234,7 +234,7 @@ FIREBASE_CREDENTIALS = env("FIREBASE_CREDENTIALS", default="")
 CELERY_BEAT_SCHEDULE = {
     "dynamic-charging-points-t1": {
         "task": "apps.stations.tasks.update_dynamic_charging_points",
-        "schedule": crontab(minute="*/5"),  # Every 5m
+        "schedule": crontab(minute="*/10"),  # Every 10m
     },
     "dynamic-bicing-t2": {
         "task": "apps.stations.tasks.update_dynamic_bicing",

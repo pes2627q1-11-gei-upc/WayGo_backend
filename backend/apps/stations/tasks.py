@@ -42,6 +42,13 @@ CATALONIA_BBOX = {
     "max_lat": 42.90,
 }
 
+BARCELONA_BBOX = {
+    "min_lon": 2.0524,
+    "max_lon": 2.2280,
+    "min_lat": 41.3200,
+    "max_lat": 41.4695,
+}
+
 OCPI_STATUS_MAP = {
     "AVAILABLE": Charger.Status.AVAILABLE,
     "CHARGING": Charger.Status.OCCUPIED,
@@ -59,6 +66,13 @@ def is_in_catalonia(lon: float, lat: float) -> bool:
     return (
         CATALONIA_BBOX["min_lon"] <= lon <= CATALONIA_BBOX["max_lon"]
         and CATALONIA_BBOX["min_lat"] <= lat <= CATALONIA_BBOX["max_lat"]
+    )
+
+
+def is_in_barcelona(lon: float, lat: float) -> bool:
+    return (
+        BARCELONA_BBOX["min_lon"] <= lon <= BARCELONA_BBOX["max_lon"]
+        and BARCELONA_BBOX["min_lat"] <= lat <= BARCELONA_BBOX["max_lat"]
     )
 
 
@@ -916,6 +930,18 @@ def update_dynamic_charging_points(
             if not raw_id:
                 continue
 
+            coords = item.get("coordinates") or {}
+            try:
+                lon = float(coords.get("longitude"))
+                lat = float(coords.get("latitude"))
+            except (TypeError, ValueError):
+                logger.warning(f"Skipping ChargingPoint {raw_id}: invalid coords")
+                continue
+
+            if not is_in_barcelona(lon, lat):
+                logger.debug(f"Skipping CP {raw_id}: outside Barcelona ({lon}, {lat}).")
+                continue
+
             point_id = f"ev_{str(raw_id).strip()}"
             evses = _as_list(item.get("evses", []))
             if not evses:
@@ -992,6 +1018,16 @@ def update_dynamic_charging_points(
                 )
 
         new_total = total_updated + page_updated
+        logger.info(
+            "Dynamic EV page %s: fetched=%s, chargers_updated=%s, "
+            "stations_open=%s, stations_close=%s, total_updated=%s",
+            page,
+            len(payload),
+            page_updated,
+            len(active_station_ids),
+            len(closed_station_ids),
+            new_total,
+        )
 
         if len(payload) == page_size:
             cache.touch(DYNAMIC_LOCK_KEY, timeout=DYNAMIC_LOCK_TTL)
@@ -1002,6 +1038,13 @@ def update_dynamic_charging_points(
                 sync_started_at=sync_started_at,
                 date_from=date_from,
             )
+            return {
+                "page": page,
+                "page_updated": page_updated,
+                "stations_open": len(active_station_ids),
+                "stations_close": len(closed_station_ids),
+                "total_updated": new_total,
+            }
         else:
             logger.info(
                 f"Dynamic EV sync complete at partial page {page}. Total saved: {new_total}."
@@ -1015,13 +1058,12 @@ def update_dynamic_charging_points(
                     },
                 )
             cache.delete(DYNAMIC_LOCK_KEY)
-            logger.info(
-                f"Dynamic EV sync complete at partial page {page}. Total saved: {new_total}."
-            )
 
             return {
                 "page": page,
                 "page_updated": page_updated,
+                "stations_open": len(active_station_ids),
+                "stations_close": len(closed_station_ids),
                 "total_updated": new_total,
             }
 

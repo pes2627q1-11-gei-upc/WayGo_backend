@@ -399,6 +399,7 @@ def test_dynamic_charging_dispatches_alert_when_a_charger_becomes_available(
     response.json.return_value = [
         {
             "id": "test_1",
+            "coordinates": {"latitude": 41.3871, "longitude": 2.1701},
             "evses": [{"evse_id": "EVSE-1", "status": "AVAILABLE"}],
         }
     ]
