@@ -124,7 +124,6 @@ REST_FRAMEWORK = {
         "password_reset_confirm_ip": "10/hour",
         "password_reset_confirm_email": "10/hour",
     },
-    "EXCEPTION_HANDLER": "config.exceptions.custom_exception_handler",
 }
 
 SPECTACULAR_SETTINGS = {

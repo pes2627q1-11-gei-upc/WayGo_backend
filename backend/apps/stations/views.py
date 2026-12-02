@@ -12,6 +12,7 @@ from rest_framework import viewsets
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny
+from rest_framework.exceptions import ValidationError
 
 from .filters import BikeStationFilter, ChargingPointFilter, SafeInBBoxFilter
 from .models import BikeStation, ChargerType, ChargingPoint, MobilityPoint
@@ -31,6 +32,16 @@ bbox_parameter = OpenApiParameter(
     location=OpenApiParameter.QUERY,
     description="Bounding box limits to filter the points in the map. Format: min_lon,min_lat,max_lon,max_lat",
 )
+
+class NormalizedStationErrorMixin:
+    def handle_exception(self, exc):
+        response = super().handle_exception(exc)
+        if isinstance(exc, ValidationError) and response is not None:
+            response.data = {
+                "detail": "Parámetros de consulta o datos inválidos.",
+                "errors": response.data,
+            }
+        return response
 
 
 @extend_schema_view(
@@ -56,7 +67,7 @@ bbox_parameter = OpenApiParameter(
         },
     ),
 )
-class ChargingPointViewSet(viewsets.ReadOnlyModelViewSet):
+class ChargingPointViewSet(NormalizedStationErrorMixin, viewsets.ReadOnlyModelViewSet):
     queryset = ChargingPoint.objects.all()
     permission_classes = [AllowAny]
     # Filtro espacial nativo de DRF-GIS
@@ -102,7 +113,7 @@ class ChargingPointViewSet(viewsets.ReadOnlyModelViewSet):
         },
     ),
 )
-class BikeStationViewSet(viewsets.ReadOnlyModelViewSet):
+class BikeStationViewSet(NormalizedStationErrorMixin, viewsets.ReadOnlyModelViewSet):
     queryset = BikeStation.objects.all()
     permission_classes = [AllowAny]
     bbox_filter_field = "location"
@@ -127,7 +138,7 @@ class BikeStationViewSet(viewsets.ReadOnlyModelViewSet):
     summary="List Charger Types",
     description="Returns all available charger/connector types to populate frontend filter options.",
 )
-class ChargerTypeViewSet(viewsets.ReadOnlyModelViewSet):
+class ChargerTypeViewSet(NormalizedStationErrorMixin, viewsets.ReadOnlyModelViewSet):
     queryset = ChargerType.objects.all()
     serializer_class = ChargerTypeSerializer
     permission_classes = [AllowAny]
@@ -168,7 +179,7 @@ class ChargerTypeViewSet(viewsets.ReadOnlyModelViewSet):
         ),
     },
 )
-class MobilityPointSuggestionView(ListAPIView):
+class MobilityPointSuggestionView(NormalizedStationErrorMixin, ListAPIView):
     serializer_class = MobilityPointSuggestionSerializer
     permission_classes = [AllowAny]
     pagination_class = None
