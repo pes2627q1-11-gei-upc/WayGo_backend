@@ -12,7 +12,6 @@ from rest_framework import viewsets
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny
-from rest_framework.exceptions import ValidationError
 
 from .filters import BikeStationFilter, ChargingPointFilter, SafeInBBoxFilter
 from .models import BikeStation, ChargerType, ChargingPoint, MobilityPoint
@@ -32,6 +31,7 @@ bbox_parameter = OpenApiParameter(
     location=OpenApiParameter.QUERY,
     description="Bounding box limits to filter the points in the map. Format: min_lon,min_lat,max_lon,max_lat",
 )
+
 
 class NormalizedStationErrorMixin:
     def handle_exception(self, exc):
