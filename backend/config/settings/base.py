@@ -59,6 +59,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",  # Activa el idioma de la cabecera Accept-Language
     "django.middleware.common.CommonMiddleware",
@@ -202,6 +203,11 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 AUTH_USER_MODEL = "users.User"
 INSTALLED_APPS += ["apps.users.apps.UsersConfig"]
 
@@ -209,6 +215,7 @@ INSTALLED_APPS += ["rest_framework_gis", "apps.stations"]
 INSTALLED_APPS += ["apps.vehicles"]
 INSTALLED_APPS += ["apps.favorites"]
 INSTALLED_APPS += ["apps.partners"]
+INSTALLED_APPS += ["apps.reviews"]
 # OpenEV Data is reachable by service name from containers in docker-compose.
 OPEN_EV_DATA_API_URL = env("OPEN_EV_DATA_API_URL", default="http://openev:8080")
 # Client IDs de Google aceptados para el login (separados por comas en el .env)

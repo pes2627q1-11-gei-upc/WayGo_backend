@@ -13,3 +13,4 @@ google-auth
 firebase-admin
 requests
 gunicorn
+whitenoise
