@@ -11,6 +11,10 @@ from .models import Review
 URL = reverse("review-create")
 
 
+def review_list_url(point_id):
+    return reverse("review-list-by-point", args=[point_id])
+
+
 @pytest.fixture
 def user(db):
     return User.objects.create_user(
@@ -136,3 +140,64 @@ def test_unauthenticated_user_cannot_publish_review(bike_station):
     )
     assert response.status_code == 401
     assert Review.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_list_reviews_returns_all_reviews_for_bike_station(
+    bike_station, user, charging_point, db
+):
+    other_user = User.objects.create_user(
+        email="second-reviewer@waygo.com",
+        username="second-reviewer",
+        name="Second Reviewer",
+        password="TestPassword123!",
+        is_active=True,
+    )
+    first = Review.objects.create(
+        point=bike_station, user=user, rating=5, comment="Great"
+    )
+    second = Review.objects.create(
+        point=bike_station, user=other_user, rating=3, comment=""
+    )
+    Review.objects.create(point=charging_point, user=user, rating=4)
+
+    response = APIClient().get(review_list_url(bike_station.point_id))
+
+    assert response.status_code == 200
+    assert len(response.data) == 2
+    by_id = {review["id"]: review for review in response.data}
+    assert by_id[first.id]["username"] == user.username
+    assert by_id[first.id]["point_id"] == bike_station.point_id
+    assert by_id[first.id]["date"]
+    assert by_id[first.id]["rating"] == 5
+    assert by_id[first.id]["comment"] == "Great"
+    assert by_id[second.id]["username"] == other_user.username
+
+
+@pytest.mark.django_db
+def test_list_reviews_for_charging_point(charging_point, user):
+    review = Review.objects.create(
+        point=charging_point, user=user, rating=4, comment="Convenient"
+    )
+
+    response = APIClient().get(review_list_url(charging_point.point_id))
+
+    assert response.status_code == 200
+    assert len(response.data) == 1
+    assert response.data[0]["id"] == review.id
+    assert response.data[0]["point_id"] == charging_point.point_id
+
+
+@pytest.mark.django_db
+def test_list_reviews_for_point_without_reviews_returns_empty_list(bike_station):
+    response = APIClient().get(review_list_url(bike_station.point_id))
+
+    assert response.status_code == 200
+    assert response.data == []
+
+
+@pytest.mark.django_db
+def test_list_reviews_for_unknown_point_returns_404():
+    response = APIClient().get(review_list_url("missing"))
+
+    assert response.status_code == 404

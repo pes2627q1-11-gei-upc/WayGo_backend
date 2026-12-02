@@ -26,3 +26,13 @@ class ReviewCreateSerializer(serializers.ModelSerializer):
                 "El punt ha de ser una estació de bicicletes o un punt de càrrega."
             )
         return point
+
+
+class ReviewReadSerializer(serializers.ModelSerializer):
+    point_id = serializers.CharField(source="point.pk", read_only=True)
+    username = serializers.CharField(source="user.username", read_only=True)
+    date = serializers.DateTimeField(source="created_at", read_only=True)
+
+    class Meta:
+        model = Review
+        fields = ["id", "point_id", "username", "date", "rating", "comment"]

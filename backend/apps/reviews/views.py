@@ -1,10 +1,13 @@
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics
+from rest_framework.exceptions import NotFound
+from rest_framework.permissions import AllowAny
 
+from apps.stations.models import BikeStation, ChargingPoint
 from apps.users.permissions import IsRegisteredUser
 
 from .models import Review
-from .serializers import ReviewCreateSerializer
+from .serializers import ReviewCreateSerializer, ReviewReadSerializer
 
 
 class ReviewCreateView(generics.CreateAPIView):
@@ -25,3 +28,36 @@ class ReviewCreateView(generics.CreateAPIView):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+
+class ReviewListByPointView(generics.ListAPIView):
+    serializer_class = ReviewReadSerializer
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["Reviews"],
+        summary="Consultar les ressenyes d'un punt",
+        description=(
+            "Retorna totes les ressenyes d'una estació de bicicletes o d'un punt "
+            "de càrrega, amb el nom d'usuari, la data, la puntuació i el comentari."
+        ),
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    def get_queryset(self):
+        point_id = self.kwargs["point_id"]
+        point_exists = (
+            BikeStation.objects.filter(point_id=point_id).exists()
+            or ChargingPoint.objects.filter(point_id=point_id).exists()
+        )
+        if not point_exists:
+            raise NotFound(
+                "No existe una estación de bicicletas o punto de carga con ese ID."
+            )
+
+        return (
+            Review.objects.filter(point_id=point_id)
+            .select_related("user", "point")
+            .order_by("-created_at")
+        )
