@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
@@ -89,3 +89,20 @@ class ReviewUpdateView(generics.UpdateAPIView):
     )
     def patch(self, request, *args, **kwargs):
         return super().patch(request, *args, **kwargs)
+
+
+class ReviewDeleteView(generics.DestroyAPIView):
+    serializer_class = ReviewReadSerializer
+    permission_classes = [IsRegisteredUser]
+
+    def get_queryset(self):
+        return Review.objects.filter(user=self.request.user)
+
+    @extend_schema(
+        tags=["Reviews"],
+        summary="Eliminar una ressenya pròpia",
+        description="Elimina una ressenya de l'usuari autenticat.",
+        responses={204: OpenApiResponse(description="Ressenya eliminada.")},
+    )
+    def delete(self, request, *args, **kwargs):
+        return super().delete(request, *args, **kwargs)

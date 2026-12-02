@@ -19,6 +19,10 @@ def review_update_url(review_id):
     return reverse("review-update", args=[review_id])
 
 
+def review_delete_url(review_id):
+    return reverse("review-delete", args=[review_id])
+
+
 @pytest.fixture
 def user(db):
     return User.objects.create_user(
@@ -305,3 +309,53 @@ def test_patch_does_not_allow_put(auth_client, user, bike_station):
     )
 
     assert response.status_code == 405
+
+
+@pytest.mark.django_db
+def test_owner_can_delete_review(auth_client, user, bike_station):
+    review = Review.objects.create(
+        point=bike_station, user=user, rating=4, comment="To delete"
+    )
+
+    response = auth_client.delete(review_delete_url(review.id))
+
+    assert response.status_code == 204
+    assert not Review.objects.filter(id=review.id).exists()
+
+
+@pytest.mark.django_db
+def test_user_cannot_delete_another_users_review(user, bike_station):
+    owner = User.objects.create_user(
+        email="delete-owner@waygo.com",
+        username="delete-owner",
+        name="Owner",
+        password="TestPassword123!",
+        is_active=True,
+    )
+    review = Review.objects.create(
+        point=bike_station, user=owner, rating=4, comment="Keep this"
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    response = client.delete(review_delete_url(review.id))
+
+    assert response.status_code == 404
+    assert Review.objects.filter(id=review.id).exists()
+
+
+@pytest.mark.django_db
+def test_delete_review_requires_authentication(user, bike_station):
+    review = Review.objects.create(point=bike_station, user=user, rating=3)
+
+    response = APIClient().delete(review_delete_url(review.id))
+
+    assert response.status_code == 401
+    assert Review.objects.filter(id=review.id).exists()
+
+
+@pytest.mark.django_db
+def test_delete_nonexistent_review_returns_404(auth_client):
+    response = auth_client.delete(review_delete_url(999999))
+
+    assert response.status_code == 404
