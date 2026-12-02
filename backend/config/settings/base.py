@@ -123,6 +123,7 @@ REST_FRAMEWORK = {
         "password_reset_confirm_ip": "10/hour",
         "password_reset_confirm_email": "10/hour",
     },
+    "EXCEPTION_HANDLER": "config.exceptions.custom_exception_handler",
 }
 
 SPECTACULAR_SETTINGS = {
@@ -227,7 +228,7 @@ FIREBASE_CREDENTIALS = env("FIREBASE_CREDENTIALS", default="")
 CELERY_BEAT_SCHEDULE = {
     "dynamic-charging-points-t1": {
         "task": "apps.stations.tasks.update_dynamic_charging_points",
-        "schedule": crontab(minute="*/5"),  # Every 5m
+        "schedule": crontab(minute="*/10"),  # Every 10m
     },
     "dynamic-bicing-t2": {
         "task": "apps.stations.tasks.update_dynamic_bicing",

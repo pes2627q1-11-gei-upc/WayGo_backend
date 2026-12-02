@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from rest_framework_gis.serializers import GeoFeatureModelSerializer
 
-from .models import BikeStation, Charger, ChargerType, ChargingPoint
+from .models import BikeStation, Charger, ChargerType, ChargingPoint, MobilityPoint
 
 
 class ChargerTypeSerializer(serializers.ModelSerializer):
@@ -84,3 +84,19 @@ class BikeStationDetailSerializer(GeoFeatureModelSerializer):
             "operational",
             "last_updated",
         ]
+
+class MobilityPointSuggestionSerializer(serializers.ModelSerializer):
+    kind = serializers.SerializerMethodField()
+    latitude = serializers.FloatField(source="location.y", read_only=True)
+    longitude = serializers.FloatField(source="location.x", read_only=True)
+
+    class Meta:
+        model = MobilityPoint
+        fields = ["point_id", "name", "address", "kind", "latitude", "longitude"]
+
+    def get_kind(self, obj) -> str:
+        if hasattr(obj, "chargingpoint"):
+            return "charging_point"
+        elif hasattr(obj, "bikestation"):
+            return "bike_station"
+        return "unknown"

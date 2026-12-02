@@ -5,6 +5,10 @@ from unittest.mock import MagicMock, patch
 from django.contrib.gis.geos import Point
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from .models import BikeStation, ChargingPoint
 
 from apps.stations.models import (
     BikeStation,
@@ -409,12 +413,14 @@ class StationSyncTasksTests(TestCase):
         page_1 = [
             {
                 "id": "s1",
+                "coordinates": {"longitude": 2.17, "latitude": 41.38},
                 "evses": [{"evse_id": "e1", "status": "CHARGING"}],
             }
         ]
         page_2 = [
             {
                 "id": "s2",
+                "coordinates": {"longitude": 2.18, "latitude": 41.39},
                 "evses": [{"evse_id": "e2", "status": "AVAILABLE"}],
             }
         ]
@@ -699,3 +705,136 @@ class StationSyncTasksTests(TestCase):
         st = ChargingPoint.objects.get(point_id="ev_unk01")
         self.assertEqual(st.status, ChargingPoint.Status.UNKNOWN)
         self.assertIsNotNone(st.last_updated)
+
+
+    # ==========================================================================
+    # 9. OTHER
+    # ==========================================================================
+
+    def test_invalid_bbox_returns_normalized_400(self):
+            response = self.client.get(
+                "/api/v1/stations/charging-points/",
+                {"in_bbox": "invalid_coords"},
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn("detail", response.data)
+            self.assertIn("in_bbox", response.data["errors"])
+
+
+    # ==========================================================================
+    # 10. Search Endpoint
+    # ==========================================================================
+
+class MobilityPointSearchTests(APITestCase):
+    def setUp(self):
+        now = datetime.now(dt_timezone.utc)
+        self.search_url = "/api/v1/stations/search/"
+
+        # Charging point matching "Diagonal" at the start of its NAME (rank 1)
+        self.cp_name_prefix = ChargingPoint.objects.create(
+            point_id="cp_diag_1",
+            name="Diagonal Mar Fast Charger",
+            address="Carrer de Llull, 320",
+            location=Point(2.2160, 41.4090, srid=4326),
+            last_updated=now,
+            number_of_chargers=2,
+            status=ChargingPoint.Status.OPEN,
+            speed_category=ChargingPoint.SpeedCategory.FAST,
+            current_type=ChargingPoint.CurrentType.DC,
+        )
+
+        # Bike station matching "Diagonal" at the start of its ADDRESS (rank 2)
+        self.bs_addr_prefix = BikeStation.objects.create(
+            point_id="bs_diag_2",
+            name="Estació Glòries",
+            address="Diagonal, 208",
+            location=Point(2.1920, 41.4035, srid=4326),
+            last_updated=now,
+            available_electric_bikes=4,
+            available_mechanical_bikes=6,
+            available_slots=10,
+            capacity=20,
+            system=BikeStation.SystemType.BICING,
+            operational=True,
+        )
+
+        # Charging point matching "Diagonal" in the middle of its ADDRESS (rank 3)
+        self.cp_substring = ChargingPoint.objects.create(
+            point_id="cp_diag_3",
+            name="Hub Francesc Macià",
+            address="Avinguda Diagonal, 593",
+            location=Point(2.1440, 41.3920, srid=4326),
+            last_updated=now,
+            number_of_chargers=1,
+            status=ChargingPoint.Status.OPEN,
+            speed_category=ChargingPoint.SpeedCategory.SUPER_FAST,
+            current_type=ChargingPoint.CurrentType.DC,
+        )
+
+        # Unrelated station
+        self.bs_other = BikeStation.objects.create(
+            point_id="bs_other",
+            name="Estació Sants",
+            address="Plaça dels Països Catalans",
+            location=Point(2.1400, 41.3790, srid=4326),
+            last_updated=now,
+            available_electric_bikes=2,
+            available_mechanical_bikes=5,
+            available_slots=8,
+            capacity=15,
+            system=BikeStation.SystemType.BICING,
+            operational=True,
+        )
+
+    def test_search_relevance_ranking_and_payload_fields(self):
+        """Prefix matches on name rank 1st, address prefix 2nd, substring matches 3rd."""
+        response = self.client.get(self.search_url, {"q": "diagonal"})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        ids = [item["point_id"] for item in response.data]
+        self.assertEqual(ids, ["cp_diag_1", "bs_diag_2", "cp_diag_3"])
+
+        # Verify serialized fields and coordinates (lat = y, lon = x)
+        first = response.data[0]
+        self.assertEqual(first["name"], "Diagonal Mar Fast Charger")
+        self.assertEqual(first["address"], "Carrer de Llull, 320")
+        self.assertEqual(first["kind"], "charging_point")
+        self.assertAlmostEqual(first["longitude"], 2.2160)
+        self.assertAlmostEqual(first["latitude"], 41.4090)
+
+        second = response.data[1]
+        self.assertEqual(second["kind"], "bike_station")
+
+    def test_search_filter_by_kind(self):
+        """Passing kind=bike returns only matching BikeStation suggestions."""
+        response = self.client.get(self.search_url, {"q": "diagonal", "kind": "bike_station"})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["point_id"] for item in response.data], ["bs_diag_2"])
+
+    def test_search_short_or_empty_query_returns_empty_list(self):
+        """Queries shorter than 2 characters return 200 OK with an empty list."""
+        for query in ["", " ", "d"]:
+            response = self.client.get(self.search_url, {"q": query})
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.data, [])
+
+    def test_search_limit_applies_and_clamps_above_max(self):
+        """Valid limit caps result count; limit > 100 clamps safely to 100 without error."""
+        response = self.client.get(self.search_url, {"q": "diagonal", "limit": 2})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+
+        # Clamping check (> 100 should succeed with 200 OK)
+        clamped = self.client.get(self.search_url, {"q": "diagonal", "limit": 250})
+        self.assertEqual(clamped.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(clamped.data), 3)
+
+    def test_search_invalid_limit_returns_normalized_400(self):
+        """Non-integer or < 1 limit returns normalized 400 error from custom_exception_handler."""
+        for bad_limit in ["abc", "0", "-5"]:
+            response = self.client.get(
+                self.search_url, {"q": "diagonal", "limit": bad_limit}
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn("detail", response.data)
+            self.assertIn("limit", response.data["errors"])
