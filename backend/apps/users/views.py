@@ -13,10 +13,6 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.token_blacklist.models import (
-    BlacklistedToken,
-    OutstandingToken,
-)
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.users.models import LoginMethod, User
@@ -356,15 +352,13 @@ class PasswordResetConfirmView(APIView):
         with transaction.atomic():
             user.set_password(serializer.validated_data["new_password"])
             user.save(update_fields=["password"])
-            for outstanding_token in OutstandingToken.objects.filter(user=user):
-                BlacklistedToken.objects.get_or_create(token=outstanding_token)
             transaction.on_commit(
                 lambda: send_password_changed_email.delay(user.email),
                 robust=True,
             )
 
         return Response(
-            {"detail": "Contraseña actualizada. Inicia sesión nuevamente."},
+            {"detail": "Contraseña actualizada correctamente."},
             status=status.HTTP_200_OK,
         )
 
