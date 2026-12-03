@@ -398,9 +398,12 @@ def test_authenticated_user_can_like_another_users_review_and_see_saved_count(
         "likes_count": 1,
         "dislikes_count": 0,
     }
-    assert ReviewReaction.objects.filter(
-        review=review, user=reactor, kind=ReviewReaction.Kind.LIKE
-    ).count() == 1
+    assert (
+        ReviewReaction.objects.filter(
+            review=review, user=reactor, kind=ReviewReaction.Kind.LIKE
+        ).count()
+        == 1
+    )
 
     listed_review = reactor_client.get(review_list_url(bike_station.point_id)).data[0]
     assert listed_review["likes_count"] == 1
