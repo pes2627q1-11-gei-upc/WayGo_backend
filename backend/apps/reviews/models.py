@@ -33,3 +33,32 @@ class Review(models.Model):
 
     def __str__(self):
         return f"Review by {self.user_id} for {self.point_id}: {self.rating}/5"
+
+
+class ReviewReaction(models.Model):
+    class Kind(models.TextChoices):
+        LIKE = "like", "Like"
+        DISLIKE = "dislike", "Dislike"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="review_reactions",
+        on_delete=models.CASCADE,
+    )
+    review = models.ForeignKey(
+        Review,
+        related_name="reactions",
+        on_delete=models.CASCADE,
+    )
+    kind = models.CharField(max_length=7, choices=Kind.choices)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "review"],
+                name="unique_reaction_per_user_review",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.kind} by {self.user_id} on review {self.review_id}"

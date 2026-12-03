@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 from apps.stations.models import BikeStation, ChargingPoint
 from apps.users.models import User
 
-from .models import Review
+from .models import Review, ReviewReaction
 
 URL = reverse("review-create")
 
@@ -21,6 +21,10 @@ def review_update_url(review_id):
 
 def review_delete_url(review_id):
     return reverse("review-delete", args=[review_id])
+
+
+def review_reaction_url(review_id):
+    return reverse("review-reaction", args=[review_id])
 
 
 @pytest.fixture
@@ -38,6 +42,24 @@ def user(db):
 def auth_client(user):
     client = APIClient()
     client.force_authenticate(user=user)
+    return client
+
+
+@pytest.fixture
+def reactor(db):
+    return User.objects.create_user(
+        email="reactor@waygo.com",
+        username="reactor",
+        name="Reactor",
+        password="TestPassword123!",
+        is_active=True,
+    )
+
+
+@pytest.fixture
+def reactor_client(reactor):
+    client = APIClient()
+    client.force_authenticate(user=reactor)
     return client
 
 
@@ -357,3 +379,131 @@ def test_delete_nonexistent_review_returns_404(auth_client):
     response = auth_client.delete(review_delete_url(999999))
 
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_authenticated_user_can_like_another_users_review_and_see_saved_count(
+    reactor_client, reactor, user, bike_station
+):
+    review = Review.objects.create(point=bike_station, user=user, rating=5)
+
+    response = reactor_client.post(
+        review_reaction_url(review.id), {"kind": "like"}, format="json"
+    )
+
+    assert response.status_code == 200
+    assert response.data == {
+        "review_id": review.id,
+        "reaction": "like",
+        "likes_count": 1,
+        "dislikes_count": 0,
+    }
+    assert ReviewReaction.objects.filter(
+        review=review, user=reactor, kind=ReviewReaction.Kind.LIKE
+    ).count() == 1
+
+    listed_review = reactor_client.get(review_list_url(bike_station.point_id)).data[0]
+    assert listed_review["likes_count"] == 1
+    assert listed_review["dislikes_count"] == 0
+    assert listed_review["my_reaction"] == "like"
+
+
+@pytest.mark.django_db
+def test_repeating_same_reaction_does_not_duplicate_it(
+    reactor_client, reactor, user, bike_station
+):
+    review = Review.objects.create(point=bike_station, user=user, rating=5)
+    url = review_reaction_url(review.id)
+
+    reactor_client.post(url, {"kind": "like"}, format="json")
+    response = reactor_client.post(url, {"kind": "like"}, format="json")
+
+    assert response.status_code == 200
+    assert response.data["likes_count"] == 1
+    assert ReviewReaction.objects.filter(review=review, user=reactor).count() == 1
+
+
+@pytest.mark.django_db
+def test_switching_reaction_replaces_the_previous_one(
+    reactor_client, reactor, user, bike_station
+):
+    review = Review.objects.create(point=bike_station, user=user, rating=5)
+    url = review_reaction_url(review.id)
+    reactor_client.post(url, {"kind": "dislike"}, format="json")
+
+    response = reactor_client.post(url, {"kind": "like"}, format="json")
+
+    assert response.status_code == 200
+    assert response.data["reaction"] == "like"
+    assert response.data["likes_count"] == 1
+    assert response.data["dislikes_count"] == 0
+    assert ReviewReaction.objects.filter(review=review, user=reactor).count() == 1
+
+
+@pytest.mark.django_db
+def test_user_can_remove_their_reaction(reactor_client, reactor, user, bike_station):
+    review = Review.objects.create(point=bike_station, user=user, rating=5)
+    reactor_client.post(
+        review_reaction_url(review.id), {"kind": "dislike"}, format="json"
+    )
+
+    response = reactor_client.delete(review_reaction_url(review.id))
+
+    assert response.status_code == 200
+    assert response.data["reaction"] is None
+    assert response.data["likes_count"] == 0
+    assert response.data["dislikes_count"] == 0
+    assert not ReviewReaction.objects.filter(review=review, user=reactor).exists()
+
+
+@pytest.mark.django_db
+def test_user_cannot_react_to_their_own_review(auth_client, user, bike_station):
+    review = Review.objects.create(point=bike_station, user=user, rating=5)
+
+    response = auth_client.post(
+        review_reaction_url(review.id), {"kind": "like"}, format="json"
+    )
+
+    assert response.status_code == 403
+    assert ReviewReaction.objects.filter(review=review).count() == 0
+
+
+@pytest.mark.django_db
+def test_invalid_reaction_is_rejected_without_creating_reaction(
+    reactor_client, user, bike_station
+):
+    review = Review.objects.create(point=bike_station, user=user, rating=5)
+
+    response = reactor_client.post(
+        review_reaction_url(review.id), {"kind": "neutral"}, format="json"
+    )
+
+    assert response.status_code == 400
+    assert ReviewReaction.objects.filter(review=review).count() == 0
+
+
+@pytest.mark.django_db
+def test_reaction_requires_authenticated_registered_user(user, bike_station):
+    review = Review.objects.create(point=bike_station, user=user, rating=5)
+
+    response = APIClient().post(
+        review_reaction_url(review.id), {"kind": "like"}, format="json"
+    )
+
+    assert response.status_code == 401
+    assert ReviewReaction.objects.filter(review=review).count() == 0
+
+
+@pytest.mark.django_db
+def test_guest_cannot_react_to_review(user, bike_station):
+    review = Review.objects.create(point=bike_station, user=user, rating=5)
+    client = APIClient()
+    guest = client.post(reverse("guest-session"), {}, format="json")
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {guest.data['access']}")
+
+    response = client.post(
+        review_reaction_url(review.id), {"kind": "like"}, format="json"
+    )
+
+    assert response.status_code == 403
+    assert ReviewReaction.objects.filter(review=review).count() == 0
