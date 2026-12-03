@@ -70,10 +70,11 @@ def test_request_returns_same_message_whether_user_exists_or_not(
 
 
 @pytest.mark.django_db
-def test_confirm_changes_password_blacklists_refresh_tokens_and_sends_notice(
+def test_confirm_changes_password_keeps_tokens_valid_and_sends_notice(
     client, user, monkeypatch, django_capture_on_commit_callbacks
 ):
     refresh = RefreshToken.for_user(user)
+    access_token = str(refresh.access_token)
     queued_notices = []
     monkeypatch.setattr(
         "apps.users.views.send_password_changed_email.delay",
@@ -92,9 +93,19 @@ def test_confirm_changes_password_blacklists_refresh_tokens_and_sends_notice(
     user.refresh_from_db()
     assert response.status_code == 200
     assert user.check_password(data["new_password"])
-    assert BlacklistedToken.objects.filter(token__jti=str(refresh["jti"])).exists()
+    assert response.data["detail"] == "Contraseña actualizada correctamente."
+    assert not BlacklistedToken.objects.filter(token__jti=str(refresh["jti"])).exists()
     assert not default_token_generator.check_token(user, token)
     assert queued_notices == [(user.email,)]
+
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+    assert client.get(reverse("profile")).status_code == 200
+
+    refresh_response = client.post(
+        reverse("token-refresh"), {"refresh": str(refresh)}, format="json"
+    )
+    assert refresh_response.status_code == 200
+    assert refresh_response.data["access"]
 
 
 @pytest.mark.django_db
