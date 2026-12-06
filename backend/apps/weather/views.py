@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.response import Response
@@ -5,6 +6,7 @@ from rest_framework.views import APIView
 
 from .serializers import BikeSuitabilityQuerySerializer
 from .services import XemaServiceError, get_bike_suitability
+
 
 lat_parameter = OpenApiParameter(
     name="lat",
@@ -42,17 +44,24 @@ class BikeSuitabilityView(APIView):
         query_serializer.is_valid(raise_exception=True)
         datos = query_serializer.validated_data
 
-        try:
-            resultado = get_bike_suitability(
-                lat=datos["lat"],
-                lon=datos["lon"],
-                prediction_date=datos["date"].isoformat(),
-                language=request.user.language,
-            )
-        except XemaServiceError:
-            return Response(
-                {"detail": "Servicio de clima no disponible en este momento."},
-                status=503,
-            )
+        clave_cache = (
+            f"xema:{round(datos['lat'], 2)}:{round(datos['lon'], 2)}:"
+            f"{datos['date'].strftime('%Y-%m-%dT%H')}:{request.user.language}"
+        )
+        resultado = cache.get(clave_cache)
+        if resultado is None:
+            try:
+                resultado = get_bike_suitability(
+                    lat=datos["lat"],
+                    lon=datos["lon"],
+                    prediction_date=datos["date"].isoformat(),
+                    language=request.user.language,
+                )
+            except XemaServiceError:
+                return Response(
+                    {"detail": "Servicio de clima no disponible en este momento."},
+                    status=503,
+                )
+            cache.set(clave_cache, resultado, timeout=1800)
 
         return Response(resultado)
