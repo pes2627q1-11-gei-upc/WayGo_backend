@@ -6,7 +6,9 @@ class XemaServiceError(Exception):
     """Error al consultar el servicio de idoneidad climática de XEMA."""
 
 
-def get_bike_suitability(lat: float, lon: float, prediction_date: str, language: str) -> dict:
+def get_bike_suitability(
+    lat: float, lon: float, prediction_date: str, language: str
+) -> dict:
     headers = {
         "accept": "*/*",
         "Accept-Language": language,
