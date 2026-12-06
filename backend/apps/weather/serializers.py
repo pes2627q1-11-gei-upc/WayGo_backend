@@ -24,3 +24,12 @@ class BikeSuitabilityQuerySerializer(serializers.Serializer):
 
         datos["date"] = fecha
         return datos
+
+
+class BikeSuitabilityResponseSerializer(serializers.Serializer):
+    suitability = serializers.ChoiceField(
+        choices=[0, 1, 2],
+        help_text="0 = no recomendado, 1 = con precaución, 2 = buenas condiciones",
+    )
+    suitabilityDescription = serializers.CharField()
+    reasons = serializers.ListField(child=serializers.CharField())

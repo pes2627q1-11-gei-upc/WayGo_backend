@@ -4,9 +4,11 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .serializers import BikeSuitabilityQuerySerializer
+from .serializers import (
+    BikeSuitabilityQuerySerializer,
+    BikeSuitabilityResponseSerializer,
+)
 from .services import XemaServiceError, get_bike_suitability
-
 
 lat_parameter = OpenApiParameter(
     name="lat",
@@ -37,6 +39,7 @@ date_parameter = OpenApiParameter(
     summary="Idoneidad climática para ir en bici",
     description="Consulta al servicio de XEMA si las condiciones climáticas son adecuadas para ir en bici en una ubicación y fecha concretas.",
     parameters=[lat_parameter, lon_parameter, date_parameter],
+    responses={200: BikeSuitabilityResponseSerializer, 503: OpenApiTypes.OBJECT},
 )
 class BikeSuitabilityView(APIView):
     def get(self, request):
