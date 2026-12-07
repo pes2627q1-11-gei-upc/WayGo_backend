@@ -10,12 +10,6 @@ jobs:
     name: Despliegue en Servidor
     runs-on: ubuntu-latest
     
-    # ==========================================
-    # SWITCH DE ACTIVACIÓN
-    # Cambia 'false' a 'true' (o elimina la línea) para activar el CD
-    # ==========================================
-    if: false 
-
     steps:
       - name: Descargar código fuente
         uses: actions/checkout@v4
@@ -29,7 +23,7 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
             # 1. Ir a la carpeta del proyecto en el servidor
-            cd /ruta/en/tu/servidor/waygo_app/backend
+            cd ~/waygo_app/backend
             
             # 2. Obtener los últimos cambios
             git pull origin main
