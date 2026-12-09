@@ -8,9 +8,11 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 
+from apps.reviews.gamification import LEVEL_THRESHOLDS, get_user_gamification
 from integrations.google_auth import InvalidGoogleToken, verify_google_id_token
 
 from .models import LoginMethod, User
@@ -79,6 +81,17 @@ class RegisterSerializer(serializers.ModelSerializer):
         return User.objects.create_user(**validated_data, is_active=False)
 
 
+GAMIFICATION_LEVELS = tuple(level for level, _ in LEVEL_THRESHOLDS)
+
+
+class GamificationSerializer(serializers.Serializer):
+    points = serializers.IntegerField()
+    level = serializers.ChoiceField(choices=GAMIFICATION_LEVELS)
+    trophies = serializers.ListField(
+        child=serializers.ChoiceField(choices=GAMIFICATION_LEVELS)
+    )
+
+
 class UserProfileSerializer(serializers.ModelSerializer):
     EDITABLE_FIELDS = {
         "username",
@@ -90,6 +103,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     language_display = serializers.CharField(
         source="get_language_display", read_only=True
     )
+    gamification = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -99,8 +113,13 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "username",
             "language",
             "language_display",
+            "gamification",
         )
-        read_only_fields = ("language_display",)
+        read_only_fields = ("language_display", "gamification")
+
+    @extend_schema_field(GamificationSerializer)
+    def get_gamification(self, user):
+        return get_user_gamification(user)
 
     def to_internal_value(self, data):
         if isinstance(data, Mapping):
