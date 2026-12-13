@@ -12,9 +12,11 @@ from rest_framework import viewsets
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 
 from .filters import BikeStationFilter, ChargingPointFilter, SafeInBBoxFilter
 from .models import BikeStation, ChargerType, ChargingPoint, MobilityPoint
+from .reve import refresh_charging_point_on_demand
 from .serializers import (
     BikeStationDetailSerializer,
     BikeStationListSerializer,
@@ -70,6 +72,13 @@ class NormalizedStationErrorMixin:
 class ChargingPointViewSet(NormalizedStationErrorMixin, viewsets.ReadOnlyModelViewSet):
     queryset = ChargingPoint.objects.all()
     permission_classes = [AllowAny]
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        instance = refresh_charging_point_on_demand(instance)
+        serializer = self.get_serializer(instance)
+        return Response(serializer.data)
+
     # Filtro espacial nativo de DRF-GIS
     bbox_filter_field = "location"
     filter_backends = (SafeInBBoxFilter, DjangoFilterBackend)
@@ -81,7 +90,6 @@ class ChargingPointViewSet(NormalizedStationErrorMixin, viewsets.ReadOnlyModelVi
         return ChargingPointDetailSerializer
 
     def get_object(self):
-        """Historia de Usuario #101: Gestionar identificadores no válidos y errores."""
         try:
             return super().get_object()
         except Http404:

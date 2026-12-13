@@ -1,7 +1,9 @@
+import time
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 from unittest.mock import MagicMock, patch
 
+from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -9,12 +11,14 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from apps.stations.models import (
+    AvailabilityAlert,
     BikeStation,
     Charger,
     ChargerType,
     ChargingPoint,
     IngestionLog,
 )
+from apps.stations.reve import try_consume_reve_budget
 from apps.stations.tasks import (
     DYNAMIC_LOCK_KEY,
     STALE_THRESHOLD,
@@ -23,10 +27,11 @@ from apps.stations.tasks import (
     fetch_static_bicing,
     fetch_static_charging_points,
     mark_stale_charging_points_unknown,
+    refresh_priority_chargers,
+    sync_charger_operational_status,
     trigger_all_static_builds,
     update_dynamic_ambici,
     update_dynamic_bicing,
-    update_dynamic_charging_points,
 )
 
 
@@ -349,13 +354,20 @@ class StationSyncTasksTests(TestCase):
         )
 
     # ==========================================================================
-    # 4. DYNAMIC CHARGING POINTS (Mapa REVE Delta Sync)
+    # 4. DYNAMIC CHARGING POINTS (2-Stage Operational Sweep + Priority Refresh)
     # ==========================================================================
 
-    @patch("apps.stations.tasks.requests.get")
-    def test_update_dynamic_charging_points_updates_statuses_and_paginates(
+    @patch("requests.get")
+    def test_sync_charger_operational_status_and_priority_refresh_end_to_end(
         self, mock_get
     ):
+        User = get_user_model()
+        user = User.objects.create_user(
+            email="driver@waygo.app",
+            password="strong-password-123",
+        )
+
+        # Station 1: will report operational_status=False in Stage A (no per-EVSE call needed)
         st1 = ChargingPoint.objects.create(
             point_id="ev_s1",
             name="Station 1",
@@ -367,6 +379,7 @@ class StationSyncTasksTests(TestCase):
             status=ChargingPoint.Status.OPEN,
             last_updated=datetime(2026, 1, 1, tzinfo=dt_timezone.utc),
         )
+        # Station 2: has an active AvailabilityAlert -> prioritized in Stage B
         st2 = ChargingPoint.objects.create(
             point_id="ev_s2",
             name="Station 2",
@@ -378,9 +391,16 @@ class StationSyncTasksTests(TestCase):
             status=ChargingPoint.Status.CLOSE,
             last_updated=datetime(2026, 1, 1, tzinfo=dt_timezone.utc),
         )
+        AvailabilityAlert.objects.create(
+            user=user,
+            point=st2,
+            kind=AvailabilityAlert.Kind.CHARGING,
+            active=True,
+        )
+
         ctype = ChargerType.objects.create(charger_id="TYPE2", name="TYPE2")
         c1_a = Charger.objects.create(
-            charger_id="ev_chg_e1_1",
+            charger_id="ev_chg_ES*IBD*E1_1",
             charging_point=st1,
             charger_type=ctype,
             power=22.0,
@@ -389,7 +409,7 @@ class StationSyncTasksTests(TestCase):
             status=Charger.Status.AVAILABLE,
         )
         c1_b = Charger.objects.create(
-            charger_id="ev_chg_e1_2",
+            charger_id="ev_chg_ES*IBD*E1_2",
             charging_point=st1,
             charger_type=ctype,
             power=22.0,
@@ -398,7 +418,7 @@ class StationSyncTasksTests(TestCase):
             status=Charger.Status.AVAILABLE,
         )
         c2 = Charger.objects.create(
-            charger_id="ev_chg_e2",
+            charger_id="ev_chg_ES*IBD*E2",
             charging_point=st2,
             charger_type=ctype,
             power=50.0,
@@ -407,32 +427,28 @@ class StationSyncTasksTests(TestCase):
             status=Charger.Status.OCCUPIED,
         )
 
-        # Simulate page_size=1 so page 1 triggers page 2 recursion
-        page_1 = [
-            {
-                "id": "s1",
-                "coordinates": {"longitude": 2.17, "latitude": 41.38},
-                "evses": [{"evse_id": "e1", "status": "CHARGING"}],
-            }
-        ]
-        page_2 = [
-            {
-                "id": "s2",
-                "coordinates": {"longitude": 2.18, "latitude": 41.39},
-                "evses": [{"evse_id": "e2", "status": "AVAILABLE"}],
-            }
-        ]
+        stage_b_calls = []
 
         def side_effect(url, headers=None, params=None, timeout=30):
-            if params["page"] == 1:
-                return _mock_response(page_1)
-            if params["page"] == 2:
-                return _mock_response(page_2)
-            return _mock_response([])
+            if "/evses/operational_status" in url:
+                if params["page"] == 1:
+                    return _mock_response(
+                        [{"evse_id": "ES*IBD*E1", "operational_status": False}]
+                    )
+                if params["page"] == 2:
+                    return _mock_response(
+                        [{"evse_id": "ES*IBD*E2", "operational_status": True}]
+                    )
+                return _mock_response([])
+
+            # Stage B per-EVSE status endpoint
+            stage_b_calls.append(url)
+            self.assertIn("/evses/ES*IBD*E2/status", url)
+            return _mock_response({"status": "AVAILABLE"})
 
         mock_get.side_effect = side_effect
 
-        update_dynamic_charging_points(page=1, page_size=1)
+        sync_charger_operational_status(page=1, page_size=1)
 
         st1.refresh_from_db()
         st2.refresh_from_db()
@@ -440,23 +456,42 @@ class StationSyncTasksTests(TestCase):
         c1_b.refresh_from_db()
         c2.refresh_from_db()
 
+        # Station 1 marked offline directly from Stage A without calling /evses/ES*IBD*E1/status
         self.assertEqual(st1.status, ChargingPoint.Status.CLOSE)
-        self.assertEqual(c1_a.status, Charger.Status.OCCUPIED)
-        self.assertEqual(c1_b.status, Charger.Status.OCCUPIED)
+        self.assertEqual(c1_a.status, Charger.Status.OUT_OF_ORDER)
+        self.assertEqual(c1_b.status, Charger.Status.OUT_OF_ORDER)
 
+        # Station 2 refreshed in Stage B and transitioned to OPEN / AVAILABLE
         self.assertEqual(st2.status, ChargingPoint.Status.OPEN)
         self.assertEqual(c2.status, Charger.Status.AVAILABLE)
+        self.assertEqual(len(stage_b_calls), 1)
+
+        # Immediate second Stage B run respects 15-min per-EVSE cooldown (0 extra calls)
+        res_second = refresh_priority_chargers()
+        self.assertEqual(res_second["chargers_queried"], 0)
+        self.assertEqual(len(stage_b_calls), 1)
 
         log = IngestionLog.objects.get(feed=IngestionLog.FeedType.CHARGING_DYNAMIC)
-        self.assertEqual(log.records_processed, 3)
+        self.assertEqual(log.records_processed, 2)
         self.assertIsNone(cache.get(DYNAMIC_LOCK_KEY))
 
     @patch("apps.stations.tasks.requests.get")
-    def test_update_dynamic_charging_points_releases_lock_on_429(self, mock_get):
+    def test_sync_charger_operational_status_releases_lock_on_429(self, mock_get):
         mock_get.return_value = _mock_response({}, status_code=429)
-        res = update_dynamic_charging_points(page=1, page_size=100)
+        res = sync_charger_operational_status(page=1, page_size=100)
         self.assertEqual(res["status"], "rate_limited")
         self.assertIsNone(cache.get(DYNAMIC_LOCK_KEY))
+
+    def test_reve_priority_budget_reserves_headroom_for_realtime_and_static(self):
+        hour_bucket = int(time.time() // 3600)
+        cache.set(f"reve:budget:{hour_bucket}", 650, timeout=3700)
+
+        # Background rotation is capped at 650
+        self.assertFalse(try_consume_reve_budget(priority="background"))
+
+        # Realtime user requests (up to 900) and static builds (up to 950) still succeed
+        self.assertTrue(try_consume_reve_budget(priority="realtime"))
+        self.assertTrue(try_consume_reve_budget(priority="static"))
 
     # ==========================================================================
     # 5. DYNAMIC BICING
@@ -716,6 +751,52 @@ class StationSyncTasksTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("detail", response.data)
         self.assertIn("in_bbox", response.data["errors"])
+
+    @patch("apps.stations.reve.requests.get")
+    def test_charging_point_detail_refreshes_stale_station_with_cooldown(
+        self, mock_client_get
+    ):
+        stale_ts = datetime.now(tz=dt_timezone.utc) - timedelta(minutes=20)
+        station = ChargingPoint.objects.create(
+            point_id="ev_detail_1",
+            name="Eixample Charger",
+            address="Carrer d'Aragó, 250",
+            location=Point(2.165, 41.392, srid=4326),
+            number_of_chargers=1,
+            speed_category=ChargingPoint.SpeedCategory.FAST,
+            current_type=ChargingPoint.CurrentType.AC,
+            status=ChargingPoint.Status.CLOSE,
+            last_updated=stale_ts,
+        )
+        ctype = ChargerType.objects.create(charger_id="TYPE2", name="TYPE2")
+        Charger.objects.create(
+            charger_id="ev_chg_ES*IBD*EDETAIL",
+            charging_point=station,
+            charger_type=ctype,
+            power=22.0,
+            price=0.0,
+            schedule="24/7",
+            status=Charger.Status.OCCUPIED,
+        )
+
+        mock_client_get.return_value = _mock_response({"status": "AVAILABLE"})
+
+        # First GET: station is >15m stale -> fetches live status and updates DB
+        first_resp = self.client.get(
+            f"/api/v1/stations/charging-points/{station.point_id}/"
+        )
+        self.assertEqual(first_resp.status_code, status.HTTP_200_OK)
+        mock_client_get.assert_called_once()
+
+        station.refresh_from_db()
+        self.assertEqual(station.status, ChargingPoint.Status.OPEN)
+
+        # Second GET within 15m: served directly from DB with 0 external calls
+        second_resp = self.client.get(
+            f"/api/v1/stations/charging-points/{station.point_id}/"
+        )
+        self.assertEqual(second_resp.status_code, status.HTTP_200_OK)
+        mock_client_get.assert_called_once()
 
     # ==========================================================================
     # 10. Search Endpoint

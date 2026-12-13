@@ -40,7 +40,7 @@ class ReveBudgetExceeded(Exception):
     """Raised when a REVE API call cannot proceed due to hourly quota limits."""
 
 def try_consume_reve_budget(priority: str = "background") -> bool:
-    limit = BUDGET_TH.get[priority]
+    limit = BUDGET_TH[priority]
     hour_bucket = int(time.time() // 3600)
     key = f"reve:budget:{hour_bucket}"
 
@@ -63,7 +63,7 @@ def claim_evse_cd(evse_id: str) -> bool:
 def extract_evse_id(charger_id: str) -> str:
     raw = charger_id.removeprefix("ev_chg_")
     if "*" in raw:
-        parts = raw.split("_", 1)
+        parts = raw.rsplit("_", 1)
         if len(parts) == 2 and parts[1].isdigit():
             return parts[0]
     return raw
@@ -85,6 +85,10 @@ def fetch_evse_status(evse_id: str, priority: str = "background") -> str | None:
         if response.status_code == 429:
             logger.warning("REVE 429 rate limit hit on /evses/%s/status.", evse_id)
             return None
+        if response.status_code == 404:
+            cache.set(f"reve:evse_cd:{evse_id}", 1, timeout=86400)
+            logger.info("REVE 404 for /evses/%s/status; suppressed for 24h.", evse_id)
+            return None
         response.raise_for_status()
         data = response.json()
     except requests.RequestException as e:
@@ -100,7 +104,7 @@ def fetch_evse_status(evse_id: str, priority: str = "background") -> str | None:
 
     return OCPI_STATUS_MAP.get(str(raw_status).upper().strip(), Charger.Status.UNKNOWN)
 
-def refresh_charging_point_on_command(
+def refresh_charging_point_on_demand(
         station: ChargingPoint, stale_after: timedelta = timedelta(minutes=15)
 ) -> ChargingPoint:
     now_utc = datetime.now(tz=dt_timezone.utc)

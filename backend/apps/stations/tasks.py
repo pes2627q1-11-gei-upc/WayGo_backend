@@ -20,7 +20,7 @@ from .reve import (
     OCPI_STATUS_MAP,
     REVE_BASE_URL,
     STATIC_SYNC_FLAG_KEY,
-    extract_evse_id_from_charger_id,
+    extract_evse_id,
     fetch_evse_status,
     is_evse_on_cd,
     try_consume_reve_budget,
@@ -41,6 +41,7 @@ STALE_THRESHOLD = timedelta(hours=36)
 STAGE_B_BATCH_SIZE = getattr(settings, "REVE_STAGE_B_BATCH_SIZE", 150)
 PRIORITY_REFRESH_LOCK_KEY = "lock:refresh_priority_evses"
 PRIORITY_REFRESH_LOCK_TTL = 60 * 14
+MAX_STAGE_A_PAGES_PER_RUN = 15
 
 logger = logging.getLogger(__name__)
 
@@ -326,7 +327,7 @@ def _apply_evse_status_updates(
             stations_updated += ChargingPoint.objects.filter(point_id__in=open_ids).update(status=ChargingPoint.Status.OPEN, last_updated=now_ts)
             for pid in newly_available_ids:
                 transaction.on_commit(
-                    lambda pid=pid: notify_available_point("charging", pid)
+                    lambda pid=pid: notify_available_point.delay("charging", pid)
                 )
         if close_ids:
             stations_updated += ChargingPoint.objects.filter(point_id__in=close_ids).update(status=ChargingPoint.Status.CLOSE, last_updated=now_ts)
@@ -1020,11 +1021,14 @@ def sync_charger_operational_status(
                         "records_processed": total_chargers_updated,
                     },
                 )
-            logger.info(
-                f"Dynamic EV sync complete at page {page}. Total saved: {total_chargers_updated}."
-            )
             cache.delete(DYNAMIC_LOCK_KEY)
-            return {"pages_fetched": page - 1, "chargers_updated": total_chargers_updated, "stations_updated": total_stations_updated, "reawakened_queued": len(reawakened)}
+            refresh_priority_chargers.delay(reawakened_evse_ids=reawakened)
+            return {
+                "pages_fetched": page - 1,
+                "chargers_updated": total_chargers_updated,
+                "stations_updated": total_stations_updated,
+                "reawakened_queued": len(reawakened),
+            }
 
         item_by_evse: dict[str, bool] = {}
         q_lookup = Q()
@@ -1045,7 +1049,7 @@ def sync_charger_operational_status(
 
         offline_updates: dict[str, str] = {}
         for cid, current_status in local_chargers:
-            evse_uid = extract_evse_id_from_charger_id(cid)
+            evse_uid = extract_evse_id(cid)
             if evse_uid not in item_by_evse:
                 continue
             is_op = item_by_evse[evse_uid]
@@ -1064,9 +1068,24 @@ def sync_charger_operational_status(
         new_st_total = total_stations_updated + page_st_upd
 
         if len(payload) == page_size:
+            if page >= MAX_STAGE_A_PAGES_PER_RUN:
+                logger.info(
+                    "Stage A reached max_pages=%s; handing off to Stage B.",
+                    MAX_STAGE_A_PAGES_PER_RUN,
+                )
+                cache.delete(DYNAMIC_LOCK_KEY)
+                refresh_priority_chargers.delay(reawakened_evse_ids=reawakened)
+                return {
+                    "status": "page_capped_handoff",
+                    "pages_fetched": page,
+                    "chargers_updated": new_chg_total,
+                    "stations_updated": new_st_total,
+                    "reawakened_queued": len(reawakened),
+                }
+
             cache.touch(DYNAMIC_LOCK_KEY, timeout=DYNAMIC_LOCK_TTL)
             sync_charger_operational_status.delay(
-                page=page+1,
+                page=page + 1,
                 page_size=page_size,
                 total_chargers_updated=new_chg_total,
                 total_stations_updated=new_st_total,
@@ -1086,7 +1105,7 @@ def sync_charger_operational_status(
                 feed=IngestionLog.FeedType.CHARGING_DYNAMIC,
                 defaults={
                     "last_synced_at": sync_started_at,
-                    "records_proccesed": new_chg_total,
+                    "records_processed": new_chg_total,
                 }
             )
 
@@ -1101,7 +1120,7 @@ def sync_charger_operational_status(
         }
 
     except Exception:
-        if self.request.retrieve >= self.max_retries:
+        if self.request.retries >= self.max_retries:
             cache.delete(DYNAMIC_LOCK_KEY)
         raise
 
@@ -1134,7 +1153,7 @@ def refresh_priority_chargers(
             for cid in Charger.objects.filter(
                 charging_point_id__in=alert_point_ids
             ).values_list("charger_id", flat=True):
-                evse_id = extract_evse_id_from_charger_id(cid)
+                evse_id = extract_evse_id(cid)
                 if evse_id not in send_evses and not is_evse_on_cd(evse_id):
                     send_evses.add(evse_id)
                     candidates.append((evse_id, "realtime"))
@@ -1157,13 +1176,13 @@ def refresh_priority_chargers(
                 .values_list("charger_id", flat=True)[: batch_size * 2]
             )
             for cid in bcn_chargers:
-                if len(candidates) > batch_size:
+                if len(candidates) >= batch_size:
                     break
-                cid = extract_evse_id_from_charger_id(cid)
-                evse_id = extract_evse_id_from_charger_id(cid)
+                cid = extract_evse_id(cid)
+                evse_id = extract_evse_id(cid)
                 if evse_id not in send_evses and not is_evse_on_cd(evse_id):
                     send_evses.add(evse_id)
-                    candidates.apend((evse_id, "background"))
+                    candidates.append((evse_id, "background"))
 
         status_by_evse: dict[str, str] = {}
 
@@ -1172,11 +1191,11 @@ def refresh_priority_chargers(
             if mapped is not None:
                 status_by_evse[evse_id] = mapped
         
-        now_ts = datetime().now(tz=dt_timezone.utc)
+        now_ts = datetime.now(tz=dt_timezone.utc)
         chargers_updated, stations_updated = _apply_evse_status_updates(status_by_evse, now_ts)
 
         return {
-            "chargers_quieried": len(status_by_evse),
+            "chargers_queried": len(status_by_evse),
             "chargers_updated": chargers_updated,
             "stations_updated": stations_updated,
             "static_sync_paused_background": static_active,
