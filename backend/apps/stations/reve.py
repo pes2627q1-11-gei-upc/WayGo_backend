@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from .availability import notify_available_point
-from .models import ChargingPoint, Charger
+from .models import Charger, ChargingPoint
 
 logger = logging.getLogger(__name__)
 
@@ -36,8 +36,10 @@ OCPI_STATUS_MAP = {
     "UNKNOWN": Charger.Status.UNKNOWN,
 }
 
+
 class ReveBudgetExceeded(Exception):
     """Raised when a REVE API call cannot proceed due to hourly quota limits."""
+
 
 def try_consume_reve_budget(priority: str = "background") -> bool:
     limit = BUDGET_TH[priority]
@@ -54,11 +56,14 @@ def try_consume_reve_budget(priority: str = "background") -> bool:
         return False
     return True
 
+
 def is_evse_on_cd(evse_id: str) -> bool:
     return cache.get(f"reve:evse_cd:{evse_id}") is not None
 
+
 def claim_evse_cd(evse_id: str) -> bool:
     return cache.add(f"reve:evse_cd:{evse_id}", 1, timeout=EVSE_COOLDOWN)
+
 
 def extract_evse_id(charger_id: str) -> str:
     raw = charger_id.removeprefix("ev_chg_")
@@ -68,13 +73,18 @@ def extract_evse_id(charger_id: str) -> str:
             return parts[0]
     return raw
 
+
 def fetch_evse_status(evse_id: str, priority: str = "background") -> str | None:
     if not claim_evse_cd(evse_id):
         return None
 
     if not try_consume_reve_budget(priority=priority):
         cache.delete(f"reve:evse_cd:{evse_id}")
-        logger.info("REVE hourly budget reached for priority %s, skipping EVSE %s", priority, evse_id)
+        logger.info(
+            "REVE hourly budget reached for priority %s, skipping EVSE %s",
+            priority,
+            evse_id,
+        )
         return None
 
     url = f"{REVE_BASE_URL}/evses/{evse_id}/status"
@@ -104,8 +114,9 @@ def fetch_evse_status(evse_id: str, priority: str = "background") -> str | None:
 
     return OCPI_STATUS_MAP.get(str(raw_status).upper().strip(), Charger.Status.UNKNOWN)
 
+
 def refresh_charging_point_on_demand(
-        station: ChargingPoint, stale_after: timedelta = timedelta(minutes=15)
+    station: ChargingPoint, stale_after: timedelta = timedelta(minutes=15)
 ) -> ChargingPoint:
     now_utc = datetime.now(tz=dt_timezone.utc)
     if station.last_updated and (now_utc - station.last_updated) < stale_after:
@@ -134,7 +145,9 @@ def refresh_charging_point_on_demand(
             ).update(status=mapped_status)
 
         updated_statuses = list(
-            Charger.objects.filter(charging_point=station).values_list("status", flat=True)
+            Charger.objects.filter(charging_point=station).values_list(
+                "status", flat=True
+            )
         )
 
         has_available = Charger.Status.AVAILABLE in updated_statuses
@@ -151,7 +164,9 @@ def refresh_charging_point_on_demand(
 
         if not had_available and has_available:
             transaction.on_commit(
-                lambda pid=station.point_id: notify_available_point.delay("charging", pid)
+                lambda pid=station.point_id: notify_available_point.delay(
+                    "charging", pid
+                )
             )
 
     return station

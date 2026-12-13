@@ -385,6 +385,7 @@ def test_dynamic_charging_dispatches_alert_when_a_charger_becomes_available(
     charging_point, user, monkeypatch
 ):
     from django.core.cache import cache
+
     from apps.stations import reve, tasks
 
     cache.clear()

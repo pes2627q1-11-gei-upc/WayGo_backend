@@ -7,8 +7,7 @@ from datetime import timezone as dt_timezone
 import requests
 from celery import chord, group, shared_task
 from django.conf import settings
-from django.contrib.gis.geos import Point
-from django.contrib.gis.geos import Polygon
+from django.contrib.gis.geos import Point, Polygon
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
@@ -20,11 +19,11 @@ from .reve import (
     OCPI_STATUS_MAP,
     REVE_BASE_URL,
     STATIC_SYNC_FLAG_KEY,
+    ReveBudgetExceeded,
     extract_evse_id,
     fetch_evse_status,
     is_evse_on_cd,
     try_consume_reve_budget,
-    ReveBudgetExceeded,
 )
 
 # Locks
@@ -64,6 +63,7 @@ BARCELONA_BBOX = {
     "max_lat": 41.4695,
 }
 
+
 def _barcelona_polygon() -> Polygon:
     return Polygon.from_bbox(
         (
@@ -73,6 +73,7 @@ def _barcelona_polygon() -> Polygon:
             BARCELONA_BBOX["max_lat"],
         )
     )
+
 
 def is_in_catalonia(lon: float, lat: float) -> bool:
     return (
@@ -263,8 +264,9 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
 
     return stations, chargers
 
+
 def _apply_evse_status_updates(
-        status_by_evse: dict[str, str], now_ts: datetime
+    status_by_evse: dict[str, str], now_ts: datetime
 ) -> tuple[int, int]:
 
     if not status_by_evse:
@@ -278,11 +280,7 @@ def _apply_evse_status_updates(
         all_q |= Q(charger_id=base_id) | Q(charger_id__startswith=f"{base_id}_")
 
     affected_station_ids = sorted(
-        set(
-            Charger.objects.filter(all_q).values_list(
-                "charging_point_id", flat=True
-            )
-        )
+        set(Charger.objects.filter(all_q).values_list("charging_point_id", flat=True))
     )
     if not affected_station_ids:
         return 0, 0
@@ -299,11 +297,17 @@ def _apply_evse_status_updates(
         for status_val in sorted(evses_by_status.keys()):
             q_filter = Q()
             for base_id in sorted(set(evses_by_status[status_val])):
-                q_filter |= Q(charger_id=base_id) | Q(charger_id__startswith=f"{base_id}_")
-            chargers_updated += Charger.objects.filter(q_filter).update(status=status_val)
+                q_filter |= Q(charger_id=base_id) | Q(
+                    charger_id__startswith=f"{base_id}_"
+                )
+            chargers_updated += Charger.objects.filter(q_filter).update(
+                status=status_val
+            )
 
         station_statuses: dict[str, set[str]] = defaultdict(set)
-        for cp_id, chg_status in Charger.objects.filter(charging_point_id__in=affected_station_ids).values_list("charging_point_id", "status"):
+        for cp_id, chg_status in Charger.objects.filter(
+            charging_point_id__in=affected_station_ids
+        ).values_list("charging_point_id", "status"):
             station_statuses[cp_id].add(chg_status)
 
         open_ids: list[str] = []
@@ -324,15 +328,21 @@ def _apply_evse_status_updates(
 
         stations_updated = 0
         if open_ids:
-            stations_updated += ChargingPoint.objects.filter(point_id__in=open_ids).update(status=ChargingPoint.Status.OPEN, last_updated=now_ts)
+            stations_updated += ChargingPoint.objects.filter(
+                point_id__in=open_ids
+            ).update(status=ChargingPoint.Status.OPEN, last_updated=now_ts)
             for pid in newly_available_ids:
                 transaction.on_commit(
                     lambda pid=pid: notify_available_point.delay("charging", pid)
                 )
         if close_ids:
-            stations_updated += ChargingPoint.objects.filter(point_id__in=close_ids).update(status=ChargingPoint.Status.CLOSE, last_updated=now_ts)
+            stations_updated += ChargingPoint.objects.filter(
+                point_id__in=close_ids
+            ).update(status=ChargingPoint.Status.CLOSE, last_updated=now_ts)
         if unknown_ids:
-                    stations_updated += ChargingPoint.objects.filter(point_id__in=unknown_ids).update(status=ChargingPoint.Status.UNKNOWN, last_updated=now_ts)
+            stations_updated += ChargingPoint.objects.filter(
+                point_id__in=unknown_ids
+            ).update(status=ChargingPoint.Status.UNKNOWN, last_updated=now_ts)
 
     return chargers_updated, stations_updated
 
@@ -574,7 +584,11 @@ def _bulk_upsert_dynamic_bike_stations(
 
 @shared_task(
     bind=True,
-    autoretry_for=(requests.exceptions.Timeout, requests.exceptions.ConnectionError, ReveBudgetExceeded),
+    autoretry_for=(
+        requests.exceptions.Timeout,
+        requests.exceptions.ConnectionError,
+        ReveBudgetExceeded,
+    ),
     retry_backoff=60,
     max_retries=5,
 )
@@ -959,7 +973,7 @@ def sync_charger_operational_status(
                 "Skipping dynamic op-st sync: previous paginated chain is still running."
             )
             return {"status": "skipped_already_running"}
-        
+
     try:
         if page == 1:
             logger.info(f"Starting dynamic op-st sync with page_size={page_size}.")
@@ -985,7 +999,7 @@ def sync_charger_operational_status(
         if not try_consume_reve_budget(priority="background"):
             cache.delete(DYNAMIC_LOCK_KEY)
             refresh_priority_chargers.delay(reawakened_evse_ids)
-            return {"status": "budget_capped", "page":page}
+            return {"status": "budget_capped", "page": page}
 
         params = {
             "page": page,
@@ -1106,7 +1120,7 @@ def sync_charger_operational_status(
                 defaults={
                     "last_synced_at": sync_started_at,
                     "records_processed": new_chg_total,
-                }
+                },
             )
 
         cache.delete(DYNAMIC_LOCK_KEY)
@@ -1123,6 +1137,7 @@ def sync_charger_operational_status(
         if self.request.retries >= self.max_retries:
             cache.delete(DYNAMIC_LOCK_KEY)
         raise
+
 
 @shared_task(bind=True)
 def refresh_priority_chargers(
@@ -1187,12 +1202,14 @@ def refresh_priority_chargers(
         status_by_evse: dict[str, str] = {}
 
         for evse_id, priority in candidates:
-            mapped = fetch_evse_status(evse_id, priority = priority)
+            mapped = fetch_evse_status(evse_id, priority=priority)
             if mapped is not None:
                 status_by_evse[evse_id] = mapped
-        
+
         now_ts = datetime.now(tz=dt_timezone.utc)
-        chargers_updated, stations_updated = _apply_evse_status_updates(status_by_evse, now_ts)
+        chargers_updated, stations_updated = _apply_evse_status_updates(
+            status_by_evse, now_ts
+        )
 
         return {
             "chargers_queried": len(status_by_evse),
