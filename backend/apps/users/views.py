@@ -118,6 +118,13 @@ class LoginView(generics.GenericAPIView):
     get=extend_schema(
         tags=["User profile"],
         summary="Get the authenticated user's profile",
+        description=(
+            "Returns the user's profile and gamification data: points, current "
+            "level, and unlocked trophies. Points are calculated as 10 per review, "
+            "+5 per like received, and −2 per dislike received (minimum 0). "
+            "Levels: Iron 0–99, Bronze 100–399, Silver 400–999, Gold 1000–2499, "
+            "Platinum 2500+."
+        ),
         responses={
             200: UserProfileSerializer,
             401: OpenApiResponse(

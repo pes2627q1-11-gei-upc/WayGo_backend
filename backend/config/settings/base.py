@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt.token_blacklist",
 ]
 
+INSTALLED_APPS += ["apps.weather"]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -253,3 +254,8 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(minute=0, hour=3),  # Every day at 3:00 AM
     },
 }
+
+XEMA_API_URL = env(
+    "XEMA_API_URL", default="https://nattech.fib.upc.edu:40441/weather/suitability/bike"
+)
+XEMA_API_TOKEN = env("XEMA_API_TOKEN", default="")

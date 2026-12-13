@@ -93,7 +93,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: celery -A config beat -l info
+    command: celery -A config beat -l info -s /usr/src/app/media/celerybeat-schedule
 
 volumes:
   db_data:

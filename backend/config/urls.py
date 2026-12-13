@@ -42,4 +42,5 @@ urlpatterns = [
     path("api/v1/favorites/", include("apps.favorites.urls")),
     path("api/v1/reviews/", include("apps.reviews.urls")),
     path("api/external/", include("apps.partners.urls")),
+    path("api/v1/weather/", include("apps.weather.urls")),
 ]
