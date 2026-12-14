@@ -114,8 +114,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "language",
             "language_display",
             "gamification",
+            "is_blocked",
         )
-        read_only_fields = ("language_display", "gamification")
+        read_only_fields = ("language_display", "gamification", "is_blocked")
 
     @extend_schema_field(GamificationSerializer)
     def get_gamification(self, user):
@@ -172,6 +173,7 @@ class CurrentUserSerializer(serializers.Serializer):
     id = serializers.JSONField()
     is_guest = serializers.BooleanField()
     login_method = serializers.ChoiceField(choices=LoginMethod.choices)
+    is_blocked = serializers.BooleanField(default=False)
 
 
 class LoginResponseSerializer(serializers.Serializer):
