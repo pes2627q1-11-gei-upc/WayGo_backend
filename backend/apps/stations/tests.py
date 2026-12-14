@@ -805,6 +805,7 @@ class StationSyncTasksTests(TestCase):
         self.assertFalse(chargers[0]["is_free"])
 
         # ==========================================================================
+
     # 10. CONNECTOR TARIFFS (OCPI Parsing, UUID Extraction, Cursor Sync & API)
     # ==========================================================================
 
@@ -815,7 +816,12 @@ class StationSyncTasksTests(TestCase):
                 "elements": [
                     {
                         "price_components": [
-                            {"type": "ENERGY", "price": 0.0, "vat": 21.0, "step_size": 1}
+                            {
+                                "type": "ENERGY",
+                                "price": 0.0,
+                                "vat": 21.0,
+                                "step_size": 1,
+                            }
                         ]
                     }
                 ],
@@ -834,7 +840,11 @@ class StationSyncTasksTests(TestCase):
                 "start_date_time": "2020-01-01T00:00:00Z",
                 "end_date_time": "2020-12-31T23:59:59Z",
                 "elements": [
-                    {"price_components": [{"type": "ENERGY", "price": 0.99, "vat": 21.0}]}
+                    {
+                        "price_components": [
+                            {"type": "ENERGY", "price": 0.99, "vat": 21.0}
+                        ]
+                    }
                 ],
             },
             {
@@ -842,7 +852,11 @@ class StationSyncTasksTests(TestCase):
                 "start_date_time": "2025-01-01T00:00:00Z",
                 "end_date_time": "2099-12-31T23:59:59Z",
                 "elements": [
-                    {"price_components": [{"type": "ENERGY", "price": 0.30, "vat": 21.0}]}
+                    {
+                        "price_components": [
+                            {"type": "ENERGY", "price": 0.30, "vat": 21.0}
+                        ]
+                    }
                 ],
             },
         ]
@@ -915,9 +929,7 @@ class StationSyncTasksTests(TestCase):
             status=ChargingPoint.Status.OPEN,
             last_updated=datetime.now(tz=dt_timezone.utc),
         )
-        ctype = ChargerType.objects.create(
-            charger_id="IEC_62196_T2_COMBO", name="CCS2"
-        )
+        ctype = ChargerType.objects.create(charger_id="IEC_62196_T2_COMBO", name="CCS2")
         chg_conn = Charger.objects.create(
             charger_id="ev_chg_ES*CAT*E1",
             charging_point=cp,
@@ -1083,7 +1095,10 @@ class StationSyncTasksTests(TestCase):
             (
                 v
                 for v in response.data.values()
-                if isinstance(v, list) and v and isinstance(v[0], dict) and "charger_id" in v[0]
+                if isinstance(v, list)
+                and v
+                and isinstance(v[0], dict)
+                and "charger_id" in v[0]
             ),
             [],
         )
@@ -1100,6 +1115,7 @@ class StationSyncTasksTests(TestCase):
         )
         self.assertEqual(chargers[0]["parking_grace_minutes"], 30)
         self.assertFalse(chargers[0]["is_free"])
+
 
 # ==========================================================================
 # 11. Search Endpoint

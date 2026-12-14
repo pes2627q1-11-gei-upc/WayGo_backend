@@ -102,8 +102,10 @@ class ReviewReportAdmin(admin.ModelAdmin):
     ]
 
     def get_queryset(self, request):
-        qs = super().get_queryset(request).select_related(
-            "review", "review__user", "reporter", "resolved_by"
+        qs = (
+            super()
+            .get_queryset(request)
+            .select_related("review", "review__user", "reporter", "resolved_by")
         )
         return qs.annotate(
             status_priority=Case(
@@ -156,9 +158,7 @@ class ReviewReportAdmin(admin.ModelAdmin):
             resolved_at=now,
         )
 
-    @admin.action(
-        description="3. Resolver denuncia, ocultar reseña y BLOQUEAR cuenta"
-    )
+    @admin.action(description="3. Resolver denuncia, ocultar reseña y BLOQUEAR cuenta")
     def resolve_hide_and_block_user(self, request, queryset):
         now = timezone.now()
         reports = list(queryset.select_related("review", "review__user"))
@@ -174,9 +174,7 @@ class ReviewReportAdmin(admin.ModelAdmin):
                 f"Bloqueado por administrador tras denuncia #{report.pk} "
                 f"({report.get_reason_display()})."
             )
-            author.save(
-                update_fields=["is_blocked", "blocked_at", "blocked_reason"]
-            )
+            author.save(update_fields=["is_blocked", "blocked_at", "blocked_reason"])
 
         queryset.update(
             status=ReviewReport.Status.RESOLVED,

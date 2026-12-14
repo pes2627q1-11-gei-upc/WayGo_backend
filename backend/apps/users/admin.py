@@ -103,4 +103,5 @@ class UserAdmin(DjangoUserAdmin):
             blocked_reason="",
         )
 
+
 # Register your models here.

@@ -519,6 +519,7 @@ def test_guest_cannot_react_to_review(user, bike_station):
     assert response.status_code == 403
     assert ReviewReaction.objects.filter(review=review).count() == 0
 
+
 class _DummyHTTPResponse:
     def __init__(self, payload: dict):
         self._raw = json.dumps(payload).encode("utf-8")

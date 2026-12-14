@@ -1312,9 +1312,8 @@ def sync_connector_tariffs(
             )
             to_update: list[Charger] = []
             for chg in matching_chargers:
-                tariff = (
-                    by_connector.get(str(chg.reve_connector_uuid))
-                    or by_evse.get(str(chg.reve_evse_uuid))
+                tariff = by_connector.get(str(chg.reve_connector_uuid)) or by_evse.get(
+                    str(chg.reve_evse_uuid)
                 )
                 if not tariff:
                     continue
@@ -1375,7 +1374,11 @@ def sync_connector_tariffs(
                 sync_started_at=sync_started_at,
                 date_from=date_from,
             )
-            return {"page": page, "chargers_updated": page_updated, "total_updated": new_total}
+            return {
+                "page": page,
+                "chargers_updated": page_updated,
+                "total_updated": new_total,
+            }
 
         # Clean completion: clear resume cursor and advance watermark
         cache.delete(TARIFF_RESUME_PAGE_KEY)
@@ -1396,6 +1399,7 @@ def sync_connector_tariffs(
     except Exception:
         cache.delete(TARIFF_LOCK_KEY)
         raise
+
 
 @shared_task(
     bind=True,

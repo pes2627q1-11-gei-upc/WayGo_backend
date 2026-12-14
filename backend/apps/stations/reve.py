@@ -172,11 +172,13 @@ def refresh_charging_point_on_demand(
 
     return station
 
+
 def _with_vat(price: float | int, vat: float | int | None) -> Decimal:
     base = Decimal(str(price))
     if vat:
         base = base * (Decimal("1") + Decimal(str(vat)) / Decimal("100"))
     return base.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
 
 def parse_ocpi_tariffs(tariffs: list[dict], now: datetime | None = None) -> dict | None:
     if not tariffs:
@@ -189,8 +191,14 @@ def parse_ocpi_tariffs(tariffs: list[dict], now: datetime | None = None) -> dict
         start_s = t.get("start_date_time")
         end_s = t.get("end_date_time")
         try:
-            start_dt = datetime.fromisoformat(start_s.replace("Z", "+00:00")) if start_s else None
-            end_dt = datetime.fromisoformat(end_s.replace("Z", "+00:00")) if end_s else None
+            start_dt = (
+                datetime.fromisoformat(start_s.replace("Z", "+00:00"))
+                if start_s
+                else None
+            )
+            end_dt = (
+                datetime.fromisoformat(end_s.replace("Z", "+00:00")) if end_s else None
+            )
         except ValueError:
             start_dt = end_dt = None
 
@@ -243,7 +251,9 @@ def parse_ocpi_tariffs(tariffs: list[dict], now: datetime | None = None) -> dict
                 if gross == 0 and restrictions.get("max_duration"):
                     parking_grace_mins = int(restrictions["max_duration"]) // 60
                 elif gross > 0:
-                    parking_per_hour = gross.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    parking_per_hour = gross.quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
                     if parking_grace_mins is None and restrictions.get("min_duration"):
                         parking_grace_mins = int(restrictions["min_duration"]) // 60
 
@@ -257,12 +267,15 @@ def parse_ocpi_tariffs(tariffs: list[dict], now: datetime | None = None) -> dict
         "currency": active_tariff.get("currency") or "EUR",
         "price_per_kwh": energy_price,
         "price_per_minute": time_per_min,
-        "connection_fee": flat_fee.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if flat_fee else None,
+        "connection_fee": flat_fee.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if flat_fee
+        else None,
         "parking_fee_per_hour": parking_per_hour,
         "parking_grace_minutes": parking_grace_mins,
         "is_free": is_free,
         "tariff_raw": active_tariff,
     }
+
 
 def fetch_connector_tariffs_page(
     page: int = 1,
@@ -290,7 +303,9 @@ def fetch_connector_tariffs_page(
             timeout=20,
         )
         if response.status_code == 429:
-            logger.warning("REVE 429 rate limit hit on /connectors/tariffs (page %s).", page)
+            logger.warning(
+                "REVE 429 rate limit hit on /connectors/tariffs (page %s).", page
+            )
             return None
         response.raise_for_status()
         data = response.json()

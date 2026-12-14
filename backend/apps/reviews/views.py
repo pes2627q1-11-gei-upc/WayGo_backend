@@ -208,6 +208,7 @@ class ReviewReactionView(APIView):
         ReviewReaction.objects.filter(user=request.user, review=review).delete()
         return Response(self.reaction_state(review, None), status=status.HTTP_200_OK)
 
+
 class ReviewReportCreateView(generics.CreateAPIView):
     serializer_class = ReviewReportCreateSerializer
     permission_classes = [IsRegisteredUser]

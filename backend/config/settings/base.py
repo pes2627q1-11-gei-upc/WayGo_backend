@@ -224,9 +224,7 @@ GOOGLE_CLIENT_IDS = env.list("GOOGLE_CLIENT_ID", default=[])
 CALIU_API_KEY = env("CALIU_API_KEY", default="")
 
 GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
-GEMINI_MODERATION_MODEL = env(
-    "GEMINI_MODERATION_MODEL", default="gemini-2.5-flash"
-)
+GEMINI_MODERATION_MODEL = env("GEMINI_MODERATION_MODEL", default="gemini-2.5-flash")
 AI_MODERATION_AUTO_BLOCK_THRESHOLD = env.float(
     "AI_MODERATION_AUTO_BLOCK_THRESHOLD", default=0.90
 )
