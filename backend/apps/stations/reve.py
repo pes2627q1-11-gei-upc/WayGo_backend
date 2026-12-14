@@ -2,7 +2,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 import requests
 from django.conf import settings
