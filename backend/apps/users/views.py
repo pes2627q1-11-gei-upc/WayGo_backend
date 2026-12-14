@@ -401,7 +401,7 @@ class GoogleLoginView(generics.GenericAPIView):
     """Authenticate with a Google id_token and issue a JWT token pair."""
 
     serializer_class = GoogleLoginSerializer
-    permission_classes = [AllowBlockedRegisteredUser]
+    permission_classes = [AllowAny]
     authentication_classes = []
 
     @extend_schema(

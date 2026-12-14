@@ -761,7 +761,6 @@ class StationSyncTasksTests(TestCase):
         self.assertIn("detail", response.data)
         self.assertIn("in_bbox", response.data["errors"])
 
-    @patch("apps.stations.reve.requests.get")
     def test_charging_point_detail_exposes_tariff_fields(self):
         station = ChargingPoint.objects.create(
             point_id="ev_detail_tariff_1",
