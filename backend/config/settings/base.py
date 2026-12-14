@@ -245,6 +245,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.stations.tasks.update_dynamic_ambici",
         "schedule": crontab(minute="*/2"),  # Every 2m
     },
+    "sync-reve-connector-tariffs": {
+        "task": "apps.stations.tasks.sync_connector_tariffs",
+        "schedule": crontab(hour="1,13", minute=30),
+    },
     "mark-stale-unknown": {
         "task": "apps.stations.tasks.mark_stale_charging_points_unknown",
         "schedule": crontab(minute=0),  # Every hour

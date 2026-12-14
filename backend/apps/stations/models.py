@@ -64,6 +64,11 @@ class ChargerType(models.Model):
 
 class Charger(models.Model):
     charger_id = models.CharField(max_length=100, primary_key=True)
+
+    # REVE internal UUIDs (used to join /locations with /connectors/tariffs)
+    reve_evse_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    reve_connector_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+
     charging_point = models.ForeignKey(
         ChargingPoint, related_name="chargers", on_delete=models.CASCADE
     )
@@ -73,6 +78,17 @@ class Charger(models.Model):
     power = models.FloatField()
     price = models.FloatField(default=0.0)
     schedule = models.CharField(max_length=255)
+
+    # User-facing VAT-included pricing (EUR)
+    price_per_kwh = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
+    price_per_minute = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
+    connection_fee = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    parking_fee_per_hour = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    parking_grace_minutes = models.PositiveIntegerField(null=True, blank=True)
+    currency = models.CharField(max_length=3, default="EUR")
+    is_free = models.BooleanField(default=False)
+    tariff_raw = models.JSONField(null=True, blank=True)
+    tariff_updated_at = models.DateTimeField(null=True, blank=True)
 
     class Status(models.TextChoices):
         AVAILABLE = "AVAILABLE", "Available"
@@ -110,10 +126,11 @@ class Compatibility(models.Model):
 
 class IngestionLog(models.Model):
     class FeedType(models.TextChoices):
-        BICING_STATIC = "bicing_static", "Bicing Static"
-        AMBICI_STATIC = "ambici_static", "AMBici Static"
         CHARGING_STATIC = "charging_static", "Charging Static"
         CHARGING_DYNAMIC = "charging_dynamic", "Charging Dynamic"
+        CHARGING_TARIFFS = "charging_tariffs", "Charging Tariffs"
+        BICING_STATIC = "bicing_static", "Bicing Static"
+        AMBICI_STATIC = "ambici_static", "AMBici Static"
 
     feed = models.CharField(max_length=32, choices=FeedType.choices, unique=True)
     last_synced_at = models.DateTimeField()

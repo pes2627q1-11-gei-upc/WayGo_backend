@@ -21,8 +21,10 @@ from .reve import (
     STATIC_SYNC_FLAG_KEY,
     ReveBudgetExceeded,
     extract_evse_id,
+    fetch_connector_tariffs_page,
     fetch_evse_status,
     is_evse_on_cd,
+    parse_ocpi_tariffs,
     try_consume_reve_budget,
 )
 
@@ -41,6 +43,10 @@ STAGE_B_BATCH_SIZE = getattr(settings, "REVE_STAGE_B_BATCH_SIZE", 150)
 PRIORITY_REFRESH_LOCK_KEY = "lock:refresh_priority_evses"
 PRIORITY_REFRESH_LOCK_TTL = 60 * 14
 MAX_STAGE_A_PAGES_PER_RUN = 15
+TARIFF_LOCK_KEY = "reve:tariff_sync:lock"
+TARIFF_LOCK_TTL = 600
+TARIFF_RESUME_PAGE_KEY = "reve:tariff_sync:resume_page"
+MAX_TARIFF_PAGES_PER_RUN = 100
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +161,7 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
 
         for evse in evses:
             evse_uid = str(evse.get("evse_id") or evse.get("id") or "").strip()
+            reve_evse_uuid = str(evse.get("id") or "").strip() or None
             connectors = _as_list(evse.get("connectors", []))
             if not evse_uid or not connectors:
                 logger.warning(
@@ -186,6 +193,7 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
                 standard = str(conn.get("standard") or "UNKNOWN").strip()
                 power_type = str(conn.get("power_type") or "AC").upper()
                 current = "DC" if power_type.startswith("DC") else "AC"
+                reve_connector_uuid = str(conn.get("id") or "").strip() or None
 
                 charger_uid = (
                     evse_uid if len(connectors) == 1 else f"{evse_uid}_{idx + 1}"
@@ -194,6 +202,8 @@ def _parse_static_page_to_dicts(payload: list[dict]) -> tuple[list[dict], list[d
                     {
                         "charger_id": f"ev_chg_{charger_uid}",
                         "point_id": f"ev_{str(raw_id).strip()}",
+                        "reve_evse_uuid": reve_evse_uuid,
+                        "reve_connector_uuid": reve_connector_uuid,
                         "standard": standard,
                         "power": power_kw,
                         "current": current,
@@ -441,6 +451,8 @@ def _flush_station_and_charger_batch(
             Charger(
                 charger_id=c["charger_id"],
                 charging_point_id=station_pk_map[c["point_id"]],
+                reve_evse_uuid=c.get("reve_evse_uuid"),
+                reve_connector_uuid=c.get("reve_connector_uuid"),
                 charger_type=existing_types[c["standard"]],
                 power=c["power"],
                 price=0.0,
@@ -458,6 +470,8 @@ def _flush_station_and_charger_batch(
                 unique_fields=["charger_id"],
                 update_fields=[
                     "charging_point",
+                    "reve_evse_uuid",
+                    "reve_connector_uuid",
                     "charger_type",
                     "power",
                     "price",
@@ -1220,6 +1234,168 @@ def refresh_priority_chargers(
     finally:
         cache.delete(PRIORITY_REFRESH_LOCK_KEY)
 
+
+@shared_task(bind=True, max_retries=2, default_retry_delay=60)
+def sync_connector_tariffs(
+    self,
+    page: int | None = None,
+    page_size: int = 100,
+    total_chargers_updated: int = 0,
+    sync_started_at: str | None = None,
+    date_from: str | None = None,
+) -> dict:
+    is_initial_dispatch = page is None
+
+    if is_initial_dispatch:
+        if not cache.add(TARIFF_LOCK_KEY, "1", timeout=TARIFF_LOCK_TTL):
+            return {"status": "skipped_locked"}
+
+        log = IngestionLog.objects.filter(
+            feed=IngestionLog.FeedType.CHARGING_TARIFFS
+        ).first()
+
+        if log and log.last_synced_at:
+            # Incremental mode: always start at page 1 with date_from
+            page = 1
+            date_from = (log.last_synced_at - timedelta(minutes=10)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+            sync_started_at = datetime.now(tz=dt_timezone.utc).isoformat()
+        else:
+            # Initial backfill mode: resume from last saved page (defaults to 1)
+            page = int(cache.get(TARIFF_RESUME_PAGE_KEY) or 1)
+            date_from = None
+            sync_started_at = datetime.now(tz=dt_timezone.utc).isoformat()
+
+        pages_in_this_run = 1
+    else:
+        # Passed internally via self-chaining; track how many pages this run has fetched
+        pages_in_this_run = getattr(self.request, "pages_in_this_run", 1)
+
+    try:
+        payload = fetch_connector_tariffs_page(
+            page=page,
+            page_size=page_size,
+            date_from=date_from,
+            priority="static",
+        )
+        if payload is None:
+            # Save current page on budget/rate-limit abort so next run resumes here
+            if not date_from:
+                cache.set(TARIFF_RESUME_PAGE_KEY, page, timeout=60 * 60 * 24)
+            cache.delete(TARIFF_LOCK_KEY)
+            return {
+                "status": "aborted_budget_or_error",
+                "page": page,
+                "chargers_updated": total_chargers_updated,
+            }
+
+        by_connector: dict[str, dict] = {}
+        by_evse: dict[str, dict] = {}
+        for item in payload:
+            parsed = parse_ocpi_tariffs(item.get("tariffs") or [])
+            if not parsed:
+                continue
+            parsed["tariff_updated_at"] = item.get("last_tariff_updated")
+            if item.get("connector_id"):
+                by_connector[str(item["connector_id"])] = parsed
+            if item.get("evse_id"):
+                by_evse[str(item["evse_id"])] = parsed
+
+        page_updated = 0
+        if by_connector or by_evse:
+            matching_chargers = list(
+                Charger.objects.filter(
+                    Q(reve_connector_uuid__in=list(by_connector.keys()))
+                    | Q(reve_evse_uuid__in=list(by_evse.keys()))
+                )
+            )
+            to_update: list[Charger] = []
+            for chg in matching_chargers:
+                tariff = (
+                    by_connector.get(str(chg.reve_connector_uuid))
+                    or by_evse.get(str(chg.reve_evse_uuid))
+                )
+                if not tariff:
+                    continue
+                chg.currency = tariff["currency"]
+                chg.price_per_kwh = tariff["price_per_kwh"]
+                chg.price_per_minute = tariff["price_per_minute"]
+                chg.connection_fee = tariff["connection_fee"]
+                chg.parking_fee_per_hour = tariff["parking_fee_per_hour"]
+                chg.parking_grace_minutes = tariff["parking_grace_minutes"]
+                chg.is_free = tariff["is_free"]
+                chg.tariff_raw = tariff["tariff_raw"]
+                if tariff["tariff_updated_at"]:
+                    try:
+                        chg.tariff_updated_at = datetime.fromisoformat(
+                            tariff["tariff_updated_at"].replace("Z", "+00:00")
+                        )
+                    except ValueError:
+                        pass
+                to_update.append(chg)
+
+            if to_update:
+                Charger.objects.bulk_update(
+                    to_update,
+                    [
+                        "currency",
+                        "price_per_kwh",
+                        "price_per_minute",
+                        "connection_fee",
+                        "parking_fee_per_hour",
+                        "parking_grace_minutes",
+                        "is_free",
+                        "tariff_raw",
+                        "tariff_updated_at",
+                    ],
+                    batch_size=500,
+                )
+                page_updated = len(to_update)
+
+        new_total = total_chargers_updated + page_updated
+
+        if len(payload) == page_size:
+            next_page = page + 1
+            if (page % MAX_TARIFF_PAGES_PER_RUN) == 0:
+                if not date_from:
+                    cache.set(TARIFF_RESUME_PAGE_KEY, next_page, timeout=60 * 60 * 24)
+                cache.delete(TARIFF_LOCK_KEY)
+                return {
+                    "status": "page_capped",
+                    "next_resume_page": next_page,
+                    "chargers_updated": new_total,
+                }
+
+            cache.touch(TARIFF_LOCK_KEY, timeout=TARIFF_LOCK_TTL)
+            sync_connector_tariffs.delay(
+                page=next_page,
+                page_size=page_size,
+                total_chargers_updated=new_total,
+                sync_started_at=sync_started_at,
+                date_from=date_from,
+            )
+            return {"page": page, "chargers_updated": page_updated, "total_updated": new_total}
+
+        # Clean completion: clear resume cursor and advance watermark
+        cache.delete(TARIFF_RESUME_PAGE_KEY)
+        if sync_started_at:
+            IngestionLog.objects.update_or_create(
+                feed=IngestionLog.FeedType.CHARGING_TARIFFS,
+                defaults={
+                    "last_synced_at": datetime.fromisoformat(sync_started_at),
+                    "records_processed": new_total,
+                },
+            )
+        cache.delete(TARIFF_LOCK_KEY)
+        return {
+            "status": "completed",
+            "pages_fetched": page,
+            "chargers_updated": new_total,
+        }
+    except Exception:
+        cache.delete(TARIFF_LOCK_KEY)
+        raise
 
 @shared_task(
     bind=True,
