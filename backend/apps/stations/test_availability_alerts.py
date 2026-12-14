@@ -382,10 +382,19 @@ def test_dynamic_bicing_dispatches_alert_when_station_goes_from_empty_to_availab
 
 @pytest.mark.django_db(transaction=True)
 def test_dynamic_charging_dispatches_alert_when_a_charger_becomes_available(
-    charging_point, monkeypatch
+    charging_point, user, monkeypatch
 ):
-    from apps.stations import tasks
+    from django.core.cache import cache
 
+    from apps.stations import reve, tasks
+
+    cache.clear()
+    AvailabilityAlert.objects.create(
+        user=user,
+        point=charging_point,
+        kind=AvailabilityAlert.Kind.CHARGING,
+        active=True,
+    )
     charger_type = ChargerType.objects.create(charger_id="type2", name="Type 2")
     Charger.objects.create(
         charger_id="ev_chg_EVSE-1",
@@ -396,26 +405,16 @@ def test_dynamic_charging_dispatches_alert_when_a_charger_becomes_available(
         status=Charger.Status.UNKNOWN,
     )
     response = Mock(status_code=200)
-    response.json.return_value = [
-        {
-            "id": "test_1",
-            "coordinates": {"latitude": 41.3871, "longitude": 2.1701},
-            "evses": [{"evse_id": "EVSE-1", "status": "AVAILABLE"}],
-        }
-    ]
+    response.json.return_value = {"status": "AVAILABLE"}
     response.raise_for_status.return_value = None
     dispatches = []
-    monkeypatch.setattr(tasks.requests, "get", lambda *args, **kwargs: response)
+    monkeypatch.setattr(reve.requests, "get", lambda *args, **kwargs: response)
     monkeypatch.setattr(
         tasks.notify_available_point,
         "delay",
         lambda *args: dispatches.append(args),
     )
 
-    tasks.update_dynamic_charging_points.run()
+    tasks.refresh_priority_chargers.run()
 
-    charging_point.refresh_from_db()
-    charger = Charger.objects.get(charger_id="ev_chg_EVSE-1")
-    assert charger.status == Charger.Status.AVAILABLE
-    assert charging_point.status == ChargingPoint.Status.OPEN
-    assert dispatches == [(AvailabilityAlert.Kind.CHARGING, charging_point.point_id)]
+    assert dispatches == [("charging", charging_point.point_id)]

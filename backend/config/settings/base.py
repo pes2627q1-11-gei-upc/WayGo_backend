@@ -234,8 +234,8 @@ FIREBASE_CREDENTIALS = env("FIREBASE_CREDENTIALS", default="")
 # Celery: periodic tasks
 CELERY_BEAT_SCHEDULE = {
     "dynamic-charging-points-t1": {
-        "task": "apps.stations.tasks.update_dynamic_charging_points",
-        "schedule": crontab(minute="*/10"),  # Every 10m
+        "task": "apps.stations.tasks.sync_charger_operational_status",
+        "schedule": crontab(minute="*/15"),  # Every 15m (4x/hr, <= 4 calls/hr per EVSE)
     },
     "dynamic-bicing-t2": {
         "task": "apps.stations.tasks.update_dynamic_bicing",
@@ -244,6 +244,10 @@ CELERY_BEAT_SCHEDULE = {
     "dynamic-ambici-t2": {
         "task": "apps.stations.tasks.update_dynamic_ambici",
         "schedule": crontab(minute="*/2"),  # Every 2m
+    },
+    "sync-reve-connector-tariffs": {
+        "task": "apps.stations.tasks.sync_connector_tariffs",
+        "schedule": crontab(hour="1,13", minute=30),
     },
     "mark-stale-unknown": {
         "task": "apps.stations.tasks.mark_stale_charging_points_unknown",

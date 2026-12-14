@@ -15,7 +15,21 @@ class ChargerSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Charger
-        fields = ["charger_id", "power", "price", "schedule", "charger_type"]
+        fields = [
+            "charger_id",
+            "power",
+            "price",
+            "schedule",
+            "charger_type",
+            "currency",
+            "price_per_kwh",
+            "price_per_minute",
+            "connection_fee",
+            "parking_fee_per_hour",
+            "parking_grace_minutes",
+            "is_free",
+            "tariff_updated_at",
+        ]
 
 
 class ChargingPointListSerializer(GeoFeatureModelSerializer):
