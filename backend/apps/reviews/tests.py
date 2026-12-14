@@ -1,14 +1,22 @@
+import json
+from unittest.mock import patch
+
 import pytest
+from django.contrib.admin.sites import AdminSite
 from django.contrib.gis.geos import Point
+from django.core.cache import cache
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from apps.reviews.admin import ReviewReportAdmin
 from apps.stations.models import BikeStation, ChargingPoint
 from apps.users.models import User
 
-from .models import Review, ReviewReaction
+from .models import Review, ReviewReaction, ReviewReport
 
 URL = reverse("review-create")
+REPORT_URL = reverse("review-report-create")
 
 
 def review_list_url(point_id):
@@ -510,3 +518,219 @@ def test_guest_cannot_react_to_review(user, bike_station):
 
     assert response.status_code == 403
     assert ReviewReaction.objects.filter(review=review).count() == 0
+
+class _DummyHTTPResponse:
+    def __init__(self, payload: dict):
+        self._raw = json.dumps(payload).encode("utf-8")
+
+    def read(self):
+        return self._raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        return False
+
+
+def _gemini_response(verdict: str, confidence: float, reasoning: str):
+    return _DummyHTTPResponse(
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": json.dumps(
+                                    {
+                                        "verdict": verdict,
+                                        "confidence": confidence,
+                                        "reasoning": reasoning,
+                                    }
+                                )
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+    )
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache_between_tests():
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@override_settings(
+    CELERY_TASK_ALWAYS_EAGER=True,
+    CELERY_TASK_EAGER_PROPAGATES=True,
+    GEMINI_API_KEY="test-key",
+    AI_MODERATION_AUTO_BLOCK_THRESHOLD=0.90,
+)
+@patch("apps.reviews.tasks.urllib.request.urlopen")
+@pytest.mark.django_db(transaction=True)
+def test_create_report_escalates_ambiguous_case_to_pending(
+    mock_urlopen, reactor_client, user, bike_station
+):
+    mock_urlopen.return_value = _gemini_response(
+        "NEEDS_REVIEW", 0.55, "Crítica ambigua; requiere revisión manual."
+    )
+    review = Review.objects.create(
+        point=bike_station, user=user, rating=1, comment="Comentari crític."
+    )
+
+    response = reactor_client.post(
+        REPORT_URL,
+        {
+            "review": review.id,
+            "reason": ReviewReport.Reason.INAPPROPRIATE_CONTENT,
+            "description": "Em sembla ofensiu.",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    report = ReviewReport.objects.get(pk=response.data["id"])
+    assert report.status == ReviewReport.Status.PENDING
+    assert report.ai_verdict == ReviewReport.AIVerdict.NEEDS_REVIEW
+    review.refresh_from_db()
+    user.refresh_from_db()
+    assert review.is_hidden is False
+    assert user.is_blocked is False
+
+
+@override_settings(
+    CELERY_TASK_ALWAYS_EAGER=True,
+    CELERY_TASK_EAGER_PROPAGATES=True,
+    GEMINI_API_KEY="test-key",
+)
+@patch("apps.reviews.tasks.urllib.request.urlopen")
+@pytest.mark.django_db
+def test_duplicate_report_returns_409_conflict(
+    mock_urlopen, reactor_client, user, bike_station
+):
+    mock_urlopen.return_value = _gemini_response("SAFE", 0.95, "Sin infracción.")
+    review = Review.objects.create(point=bike_station, user=user, rating=2)
+    payload = {"review": review.id, "reason": ReviewReport.Reason.SPAM}
+
+    first = reactor_client.post(REPORT_URL, payload, format="json")
+    second = reactor_client.post(REPORT_URL, payload, format="json")
+
+    assert first.status_code == 201
+    assert second.status_code == 409
+    assert second.data["code"] == "DUPLICATE_REPORT"
+
+
+@pytest.mark.django_db
+def test_user_cannot_report_own_review(auth_client, user, bike_station):
+    review = Review.objects.create(point=bike_station, user=user, rating=4)
+
+    response = auth_client.post(
+        REPORT_URL,
+        {"review": review.id, "reason": ReviewReport.Reason.OTHER},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert ReviewReport.objects.count() == 0
+
+
+@override_settings(
+    CELERY_TASK_ALWAYS_EAGER=True,
+    CELERY_TASK_EAGER_PROPAGATES=True,
+    GEMINI_API_KEY="test-key",
+    AI_MODERATION_AUTO_BLOCK_THRESHOLD=0.90,
+)
+@patch("apps.reviews.tasks.urllib.request.urlopen")
+@pytest.mark.django_db(transaction=True)
+def test_ai_auto_block_hides_review_and_blocks_author(
+    mock_urlopen, reactor_client, user, bike_station
+):
+    mock_urlopen.return_value = _gemini_response(
+        "AUTO_BLOCK",
+        0.98,
+        "Contiene discurso de odio explícito e insultos graves.",
+    )
+    review = Review.objects.create(
+        point=bike_station, user=user, rating=1, comment="Insults greus"
+    )
+
+    response = reactor_client.post(
+        REPORT_URL,
+        {"review": review.id, "reason": ReviewReport.Reason.HARASSMENT},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    report = ReviewReport.objects.get(pk=response.data["id"])
+    review.refresh_from_db()
+    user.refresh_from_db()
+
+    assert report.status == ReviewReport.Status.RESOLVED
+    assert report.ai_verdict == ReviewReport.AIVerdict.AUTO_BLOCK
+    assert review.is_hidden is True
+    assert user.is_blocked is True
+
+    public_list = APIClient().get(review_list_url(bike_station.point_id))
+    assert public_list.status_code == 200
+    assert public_list.data == []
+
+
+@pytest.mark.django_db
+def test_blocked_user_gets_403_account_blocked_on_write_but_can_read_profile(
+    auth_client, user, bike_station
+):
+    user.is_blocked = True
+    user.save(update_fields=["is_blocked"])
+
+    create_res = auth_client.post(
+        URL,
+        {"point_id": bike_station.point_id, "rating": 5, "comment": "Hola"},
+        format="json",
+    )
+    assert create_res.status_code == 403
+    assert create_res.data["code"] == "ACCOUNT_BLOCKED"
+
+    me_res = auth_client.get("/api/auth/me/")
+    assert me_res.status_code == 200
+    assert me_res.data["is_blocked"] is True
+
+    profile_res = auth_client.get("/api/auth/profile/")
+    assert profile_res.status_code == 200
+    assert profile_res.data["is_blocked"] is True
+
+
+@pytest.mark.django_db
+def test_admin_action_resolve_hide_and_block_user(user, reactor, bike_station):
+    admin_user = User.objects.create_superuser(
+        email="admin@waygo.com",
+        username="admin",
+        name="Admin",
+        password="TestPassword123!",
+    )
+    review = Review.objects.create(point=bike_station, user=user, rating=1)
+    report = ReviewReport.objects.create(
+        review=review,
+        reporter=reactor,
+        reason=ReviewReport.Reason.HARASSMENT,
+    )
+    admin_instance = ReviewReportAdmin(ReviewReport, AdminSite())
+    request = RequestFactory().post("/admin/reviews/reviewreport/")
+    request.user = admin_user
+
+    admin_instance.resolve_hide_and_block_user(
+        request, ReviewReport.objects.filter(pk=report.pk)
+    )
+
+    report.refresh_from_db()
+    review.refresh_from_db()
+    user.refresh_from_db()
+
+    assert report.status == ReviewReport.Status.RESOLVED
+    assert report.resolved_by == admin_user
+    assert report.resolved_at is not None
+    assert review.is_hidden is True
+    assert user.is_blocked is True
