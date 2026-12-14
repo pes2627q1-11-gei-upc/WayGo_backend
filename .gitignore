@@ -1,6 +1,7 @@
 # Secretos
 .env
 *.pem
+firebase-credentials.json
 
 
 # Python / Django

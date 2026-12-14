@@ -111,7 +111,9 @@ def moderate_review_report(self, report_id: int):
     except Exception as exc:
         logger.warning("AI moderation failed for report %s: %s", report_id, exc)
         report.ai_verdict = ReviewReport.AIVerdict.NEEDS_REVIEW
-        report.ai_reasoning = "Error temporal al consultar la IA; pendiente de revisión manual."
+        report.ai_reasoning = (
+            "Error temporal al consultar la IA; pendiente de revisión manual."
+        )
         report.save(update_fields=["ai_verdict", "ai_reasoning"])
         return
 
@@ -169,6 +171,4 @@ def moderate_review_report(self, report_id: int):
                 ]
             )
         else:
-            report.save(
-                update_fields=["ai_verdict", "ai_confidence", "ai_reasoning"]
-            )
+            report.save(update_fields=["ai_verdict", "ai_confidence", "ai_reasoning"])

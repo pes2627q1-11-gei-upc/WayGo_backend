@@ -761,7 +761,6 @@ class StationSyncTasksTests(TestCase):
         self.assertIn("detail", response.data)
         self.assertIn("in_bbox", response.data["errors"])
 
-    @patch("apps.stations.reve.requests.get")
     def test_charging_point_detail_exposes_tariff_fields(self):
         station = ChargingPoint.objects.create(
             point_id="ev_detail_tariff_1",
@@ -805,6 +804,7 @@ class StationSyncTasksTests(TestCase):
         self.assertFalse(chargers[0]["is_free"])
 
         # ==========================================================================
+
     # 10. CONNECTOR TARIFFS (OCPI Parsing, UUID Extraction, Cursor Sync & API)
     # ==========================================================================
 
@@ -815,7 +815,12 @@ class StationSyncTasksTests(TestCase):
                 "elements": [
                     {
                         "price_components": [
-                            {"type": "ENERGY", "price": 0.0, "vat": 21.0, "step_size": 1}
+                            {
+                                "type": "ENERGY",
+                                "price": 0.0,
+                                "vat": 21.0,
+                                "step_size": 1,
+                            }
                         ]
                     }
                 ],
@@ -834,7 +839,11 @@ class StationSyncTasksTests(TestCase):
                 "start_date_time": "2020-01-01T00:00:00Z",
                 "end_date_time": "2020-12-31T23:59:59Z",
                 "elements": [
-                    {"price_components": [{"type": "ENERGY", "price": 0.99, "vat": 21.0}]}
+                    {
+                        "price_components": [
+                            {"type": "ENERGY", "price": 0.99, "vat": 21.0}
+                        ]
+                    }
                 ],
             },
             {
@@ -842,7 +851,11 @@ class StationSyncTasksTests(TestCase):
                 "start_date_time": "2025-01-01T00:00:00Z",
                 "end_date_time": "2099-12-31T23:59:59Z",
                 "elements": [
-                    {"price_components": [{"type": "ENERGY", "price": 0.30, "vat": 21.0}]}
+                    {
+                        "price_components": [
+                            {"type": "ENERGY", "price": 0.30, "vat": 21.0}
+                        ]
+                    }
                 ],
             },
         ]
@@ -915,9 +928,7 @@ class StationSyncTasksTests(TestCase):
             status=ChargingPoint.Status.OPEN,
             last_updated=datetime.now(tz=dt_timezone.utc),
         )
-        ctype = ChargerType.objects.create(
-            charger_id="IEC_62196_T2_COMBO", name="CCS2"
-        )
+        ctype = ChargerType.objects.create(charger_id="IEC_62196_T2_COMBO", name="CCS2")
         chg_conn = Charger.objects.create(
             charger_id="ev_chg_ES*CAT*E1",
             charging_point=cp,
@@ -1046,60 +1057,6 @@ class StationSyncTasksTests(TestCase):
         self.assertEqual(cache.get(TARIFF_RESUME_PAGE_KEY), 42)
         self.assertIsNone(cache.get(TARIFF_LOCK_KEY))
 
-    def test_charging_point_detail_exposes_tariff_fields(self):
-        station = ChargingPoint.objects.create(
-            point_id="ev_detail_tariff_1",
-            name="Lleida Station",
-            address="Av. Blondel 5, Lleida",
-            location=Point(0.6200, 41.6176, srid=4326),
-            number_of_chargers=1,
-            speed_category=ChargingPoint.SpeedCategory.FAST,
-            current_type=ChargingPoint.CurrentType.DC,
-            status=ChargingPoint.Status.OPEN,
-            last_updated=datetime.now(tz=dt_timezone.utc),
-        )
-        ctype = ChargerType.objects.create(charger_id="CHADEMO", name="CHAdeMO")
-        Charger.objects.create(
-            charger_id="ev_chg_ES*LLE*E1",
-            charging_point=station,
-            charger_type=ctype,
-            power=50.0,
-            price=0.0,
-            currency="EUR",
-            price_per_kwh=Decimal("0.4683"),
-            parking_fee_per_hour=Decimal("3.00"),
-            parking_grace_minutes=30,
-            is_free=False,
-            schedule="24/7",
-            status=Charger.Status.AVAILABLE,
-        )
-
-        response = self.client.get(
-            f"/api/v1/stations/charging-points/{station.point_id}/"
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        # Find the nested charger list in response.data regardless of key name
-        charger_list = next(
-            (
-                v
-                for v in response.data.values()
-                if isinstance(v, list) and v and isinstance(v[0], dict) and "charger_id" in v[0]
-            ),
-            [],
-        )
-        response = self.client.get(
-            f"/api/v1/stations/charging-points/{station.point_id}/"
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        chargers = response.data["properties"]["chargers"]
-        self.assertEqual(len(chargers), 1)
-        self.assertEqual(chargers[0]["currency"], "EUR")
-        self.assertEqual(Decimal(str(chargers[0]["price_per_kwh"])), Decimal("0.4683"))
-        self.assertEqual(
-            Decimal(str(chargers[0]["parking_fee_per_hour"])), Decimal("3.00")
-        )
-        self.assertEqual(chargers[0]["parking_grace_minutes"], 30)
-        self.assertFalse(chargers[0]["is_free"])
 
 # ==========================================================================
 # 11. Search Endpoint

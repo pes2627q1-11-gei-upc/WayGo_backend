@@ -64,6 +64,7 @@ class ReviewReaction(models.Model):
     def __str__(self):
         return f"{self.kind} by {self.user_id} on review {self.review_id}"
 
+
 class ReviewReport(models.Model):
     class Reason(models.TextChoices):
         INAPPROPRIATE_CONTENT = "INAPPROPRIATE_CONTENT", "Contenido inadecuado"

@@ -66,6 +66,7 @@ services:
       - "8080:8080"
     volumes:
       - media_data:/usr/src/app/media
+      - ../firebase-credentials.json:/run/secrets/firebase.json:ro
 
   celery_worker:
     build:
@@ -74,6 +75,8 @@ services:
         REQUIREMENTS: prod
     restart: unless-stopped
     env_file: ../.env
+    volumes:
+      - ../firebase-credentials.json:/run/secrets/firebase.json:ro
     depends_on:
       db:
         condition: service_healthy

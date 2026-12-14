@@ -80,10 +80,18 @@ class Charger(models.Model):
     schedule = models.CharField(max_length=255)
 
     # User-facing VAT-included pricing (EUR)
-    price_per_kwh = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
-    price_per_minute = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
-    connection_fee = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
-    parking_fee_per_hour = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    price_per_kwh = models.DecimalField(
+        max_digits=6, decimal_places=4, null=True, blank=True
+    )
+    price_per_minute = models.DecimalField(
+        max_digits=6, decimal_places=4, null=True, blank=True
+    )
+    connection_fee = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True
+    )
+    parking_fee_per_hour = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True
+    )
     parking_grace_minutes = models.PositiveIntegerField(null=True, blank=True)
     currency = models.CharField(max_length=3, default="EUR")
     is_free = models.BooleanField(default=False)

@@ -123,6 +123,7 @@ def test_login_con_email_o_username_devuelve_tokens(
         "id": usuario_registrado.pk,
         "is_guest": False,
         "login_method": "password",
+        "is_blocked": False,
     }
 
 

@@ -95,6 +95,7 @@ class ReviewUpdateSerializer(serializers.ModelSerializer):
 class ReviewReactionInputSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ReviewReaction.Kind.choices)
 
+
 class DuplicateReportException(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_code = "DUPLICATE_REPORT"
@@ -141,12 +142,11 @@ class ReviewReportCreateSerializer(serializers.ModelSerializer):
                 {"review": "No puedes denunciar tu propia reseña."}
             )
 
-        if ReviewReport.objects.filter(
-            reporter=request.user, review=review
-        ).exists():
+        if ReviewReport.objects.filter(reporter=request.user, review=review).exists():
             raise DuplicateReportException()
 
         return attrs
+
 
 class ReviewReactionStateSerializer(serializers.Serializer):
     review_id = serializers.IntegerField()

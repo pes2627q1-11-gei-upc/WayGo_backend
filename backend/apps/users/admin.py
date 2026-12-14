@@ -2,7 +2,6 @@ from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.forms import ReadOnlyPasswordHashField
-
 from django.utils import timezone
 
 from .models import User
@@ -102,5 +101,6 @@ class UserAdmin(DjangoUserAdmin):
             blocked_at=None,
             blocked_reason="",
         )
+
 
 # Register your models here.
