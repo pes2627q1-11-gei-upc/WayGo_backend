@@ -48,6 +48,9 @@ class User(AbstractUser):
         choices=Language.choices,
         default=Language.CATALAN,
     )
+    is_blocked = models.BooleanField(default=False)
+    blocked_at = models.DateTimeField(null=True, blank=True)
+    blocked_reason = models.TextField(blank=True, default="")
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username", "name"]
     objects = UserManager()

@@ -16,7 +16,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.users.models import LoginMethod, User
-from apps.users.permissions import IsRegisteredUser
+from apps.users.permissions import IsRegisteredUser, AllowBlockedRegisteredUser
 from apps.users.serializers import (
     CurrentUserSerializer,
     GoogleLoginSerializer,
@@ -108,6 +108,7 @@ class LoginView(generics.GenericAPIView):
                     "id": user.pk,
                     "is_guest": False,
                     "login_method": LoginMethod.PASSWORD,
+                    "is_blocked": user.is_blocked,
                 },
             },
             status=200,
@@ -172,7 +173,11 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
     """Retrieve or update the authenticated registered user's own profile."""
 
     serializer_class = UserProfileSerializer
-    permission_classes = [IsRegisteredUser]
+
+    def get_permissions(self):
+        if self.request.method in ("GET", "HEAD", "OPTIONS"):
+            return [AllowBlockedRegisteredUser()]
+        return [IsRegisteredUser()]
 
     def get_object(self):
         return self.request.user
@@ -229,6 +234,7 @@ class CurrentUserView(APIView):
                 "login_method": getattr(
                     request.user, "login_method", LoginMethod.PASSWORD
                 ),
+                "is_blocked": getattr(request.user, "is_blocked", False),
             }
         )
 
@@ -395,7 +401,7 @@ class GoogleLoginView(generics.GenericAPIView):
     """Authenticate with a Google id_token and issue a JWT token pair."""
 
     serializer_class = GoogleLoginSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [AllowBlockedRegisteredUser]
     authentication_classes = []
 
     @extend_schema(
@@ -428,6 +434,7 @@ class GoogleLoginView(generics.GenericAPIView):
                     "id": user.pk,
                     "is_guest": False,
                     "login_method": LoginMethod.GOOGLE,
+                    "is_blocked": user.is_blocked,
                 },
             },
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,

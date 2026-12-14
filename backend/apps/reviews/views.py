@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 from django.db.models import CharField, Count, OuterRef, Q, Subquery, Value
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
@@ -10,14 +11,17 @@ from rest_framework.views import APIView
 from apps.stations.models import BikeStation, ChargingPoint
 from apps.users.permissions import IsRegisteredUser
 
-from .models import Review, ReviewReaction
+from .models import Review, ReviewReaction, ReviewReport
 from .serializers import (
+    DuplicateReportException,
     ReviewCreateSerializer,
     ReviewReactionInputSerializer,
     ReviewReactionStateSerializer,
     ReviewReadSerializer,
+    ReviewReportCreateSerializer,
     ReviewUpdateSerializer,
 )
+from .tasks import moderate_review_report
 
 
 class ReviewCreateView(generics.CreateAPIView):
@@ -65,10 +69,10 @@ class ReviewListByPointView(generics.ListAPIView):
             raise NotFound(
                 "No existe una estación de bicicletas o punto de carga con ese ID."
             )
+        queryset = Review.objects.filter(
+            point_id=point_id, is_hidden=False
+        ).select_related("user", "point")
 
-        queryset = Review.objects.filter(point_id=point_id).select_related(
-            "user", "point"
-        )
         queryset = queryset.annotate(
             likes_count=Count(
                 "reactions",
@@ -203,3 +207,38 @@ class ReviewReactionView(APIView):
         self.check_review_owner(review)
         ReviewReaction.objects.filter(user=request.user, review=review).delete()
         return Response(self.reaction_state(review, None), status=status.HTTP_200_OK)
+
+class ReviewReportCreateView(generics.CreateAPIView):
+    serializer_class = ReviewReportCreateSerializer
+    permission_classes = [IsRegisteredUser]
+    queryset = ReviewReport.objects.all()
+
+    @extend_schema(
+        tags=["Reviews"],
+        summary="Denunciar una ressenya",
+        description=(
+            "Envia una denúncia sobre una ressenya per a revisió. "
+            "Un usuari no pot denunciar dues vegades la mateixa ressenya ni la seva pròpia."
+        ),
+        responses={
+            201: ReviewReportCreateSerializer,
+            400: OpenApiResponse(description="Dades invàlides o ressenya pròpia."),
+            401: OpenApiResponse(description="Usuari no autenticat."),
+            403: OpenApiResponse(description="Compte bloquejat o usuari convidat."),
+            404: OpenApiResponse(description="Ressenya inexistent."),
+            409: OpenApiResponse(description="Ja has denunciat aquesta ressenya."),
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
+
+    def perform_create(self, serializer):
+        try:
+            with transaction.atomic():
+                report = serializer.save(reporter=self.request.user)
+                transaction.on_commit(
+                    lambda: moderate_review_report.delay(report.pk),
+                    robust=True,
+                )
+        except IntegrityError as exc:
+            raise DuplicateReportException() from exc
