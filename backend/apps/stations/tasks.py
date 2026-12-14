@@ -1267,11 +1267,6 @@ def sync_connector_tariffs(
             date_from = None
             sync_started_at = datetime.now(tz=dt_timezone.utc).isoformat()
 
-        pages_in_this_run = 1
-    else:
-        # Passed internally via self-chaining; track how many pages this run has fetched
-        pages_in_this_run = getattr(self.request, "pages_in_this_run", 1)
-
     try:
         payload = fetch_connector_tariffs_page(
             page=page,

@@ -16,7 +16,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.users.models import LoginMethod, User
-from apps.users.permissions import IsRegisteredUser, AllowBlockedRegisteredUser
+from apps.users.permissions import AllowBlockedRegisteredUser, IsRegisteredUser
 from apps.users.serializers import (
     CurrentUserSerializer,
     GoogleLoginSerializer,
