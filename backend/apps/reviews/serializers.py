@@ -1,8 +1,9 @@
-from rest_framework import serializers
+from rest_framework import serializers, status
+from rest_framework.exceptions import APIException
 
 from apps.stations.models import BikeStation, ChargingPoint, MobilityPoint
 
-from .models import Review, ReviewReaction
+from .models import Review, ReviewReaction, ReviewReport
 
 
 class ReviewCreateSerializer(serializers.ModelSerializer):
@@ -94,6 +95,58 @@ class ReviewUpdateSerializer(serializers.ModelSerializer):
 class ReviewReactionInputSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ReviewReaction.Kind.choices)
 
+class DuplicateReportException(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "DUPLICATE_REPORT"
+
+    def __init__(self):
+        super().__init__(
+            detail={
+                "code": "DUPLICATE_REPORT",
+                "detail": "Ya has denunciado esta reseña anteriormente.",
+            },
+            code="DUPLICATE_REPORT",
+        )
+
+
+class ReviewReportCreateSerializer(serializers.ModelSerializer):
+    review = serializers.PrimaryKeyRelatedField(
+        queryset=Review.objects.filter(is_hidden=False)
+    )
+    description = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=1000,
+    )
+
+    class Meta:
+        model = ReviewReport
+        fields = [
+            "id",
+            "review",
+            "reason",
+            "description",
+            "status",
+            "created_at",
+        ]
+        read_only_fields = ["id", "status", "created_at"]
+
+    def validate(self, attrs):
+        request = self.context["request"]
+        review = attrs["review"]
+
+        if review.user_id == request.user.pk:
+            raise serializers.ValidationError(
+                {"review": "No puedes denunciar tu propia reseña."}
+            )
+
+        if ReviewReport.objects.filter(
+            reporter=request.user, review=review
+        ).exists():
+            raise DuplicateReportException()
+
+        return attrs
 
 class ReviewReactionStateSerializer(serializers.Serializer):
     review_id = serializers.IntegerField()

@@ -223,6 +223,14 @@ GOOGLE_CLIENT_IDS = env.list("GOOGLE_CLIENT_ID", default=[])
 # Clave de API del servicio que consume Caliu (opciones de movilidad cercanas).
 CALIU_API_KEY = env("CALIU_API_KEY", default="")
 
+GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
+GEMINI_MODERATION_MODEL = env(
+    "GEMINI_MODERATION_MODEL", default="gemini-2.5-flash"
+)
+AI_MODERATION_AUTO_BLOCK_THRESHOLD = env.float(
+    "AI_MODERATION_AUTO_BLOCK_THRESHOLD", default=0.90
+)
+
 # Static data ingestion toggle on server startup
 SYNC_STATIC_DATA_ON_STARTUP = env.bool("SYNC_STATIC_DATA_ON_STARTUP", default=False)
 # Keys for external APIs (from .env)

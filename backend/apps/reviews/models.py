@@ -20,6 +20,7 @@ class Review(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
     comment = models.TextField(blank=True, default="")
+    is_hidden = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -62,3 +63,71 @@ class ReviewReaction(models.Model):
 
     def __str__(self):
         return f"{self.kind} by {self.user_id} on review {self.review_id}"
+
+class ReviewReport(models.Model):
+    class Reason(models.TextChoices):
+        INAPPROPRIATE_CONTENT = "INAPPROPRIATE_CONTENT", "Contenido inadecuado"
+        SPAM = "SPAM", "Spam o publicidad"
+        HARASSMENT = "HARASSMENT", "Acoso o discurso de odio"
+        FALSE_INFORMATION = "FALSE_INFORMATION", "Información falsa"
+        OTHER = "OTHER", "Otro"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pendiente de revisión"
+        RESOLVED = "RESOLVED", "Resuelta"
+        DISMISSED = "DISMISSED", "Desestimada"
+
+    class AIVerdict(models.TextChoices):
+        NOT_RUN = "NOT_RUN", "Sin analizar"
+        SAFE = "SAFE", "Sin infracción clara (IA)"
+        NEEDS_REVIEW = "NEEDS_REVIEW", "Requiere revisión humana (IA)"
+        AUTO_BLOCK = "AUTO_BLOCK", "Bloqueada automáticamente (IA)"
+
+    review = models.ForeignKey(
+        Review,
+        related_name="reports",
+        on_delete=models.CASCADE,
+    )
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="submitted_review_reports",
+        on_delete=models.CASCADE,
+    )
+    reason = models.CharField(max_length=32, choices=Reason.choices)
+    description = models.TextField(blank=True, default="")
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    ai_verdict = models.CharField(
+        max_length=16,
+        choices=AIVerdict.choices,
+        default=AIVerdict.NOT_RUN,
+        db_index=True,
+    )
+    ai_confidence = models.FloatField(null=True, blank=True)
+    ai_reasoning = models.TextField(blank=True, default="")
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="resolved_review_reports",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    admin_notes = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["reporter", "review"],
+                name="unique_report_per_user_review",
+            )
+        ]
+
+    def __str__(self):
+        return f"Report #{self.pk} on Review #{self.review_id} [{self.status}]"
